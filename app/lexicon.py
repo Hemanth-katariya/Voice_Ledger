@@ -1,0 +1,350 @@
+"""Keyword lists for the rule parser, in one place so they are easy to extend.
+
+Covers Hindi in Roman and Devanagari script, English, and basic Telugu
+(Telugu script always; Roman Telugu number words only when the language is te).
+
+Every word below goes through norm() when the module loads, so you can write
+Devanagari with or without nukta (ज़ / ज) and with chandrabindu or anusvara
+(पाँच / पांच): both spellings match.
+"""
+
+import unicodedata
+
+
+def norm(word: str) -> str:
+    """Lowercase and fold spelling variants that speech engines mix up."""
+    w = unicodedata.normalize("NFD", word.lower())
+    w = w.replace("़", "")          # Devanagari nukta: ज़ -> ज, ड़ -> ड
+    w = w.replace("ँ", "ं")    # chandrabindu -> anusvara: ँ -> ं
+    w = w.replace("‌", "").replace("‍", "")  # zero-width joiners
+    return unicodedata.normalize("NFC", w)
+
+
+# ---------------------------------------------------------------- numbers
+
+HINDI_NUMBERS = {
+    1: ["ek", "एक"],
+    2: ["do", "दो"],
+    3: ["teen", "tin", "तीन"],
+    4: ["char", "chaar", "चार"],
+    5: ["paanch", "panch", "paach", "पांच", "पाँच"],
+    6: ["chhe", "chhah", "chhai", "chhay", "छह", "छः", "छे", "छै"],
+    7: ["saat", "sat", "सात"],
+    8: ["aath", "ath", "आठ"],
+    9: ["nau", "नौ"],
+    10: ["das", "दस"],
+    11: ["gyarah", "gyara", "gyaarah", "ग्यारह"],
+    12: ["barah", "baarah", "baara", "बारह"],
+    13: ["terah", "तेरह"],
+    14: ["chaudah", "chauda", "chodah", "चौदह"],
+    15: ["pandrah", "pandra", "pandhra", "पंद्रह", "पन्द्रह"],
+    16: ["solah", "sola", "सोलह"],
+    17: ["satrah", "satra", "सत्रह"],
+    18: ["atharah", "athara", "athaarah", "अठारह"],
+    19: ["unnis", "unees", "unis", "उन्नीस"],
+    20: ["bees", "bis", "बीस"],
+    25: ["pachees", "pachchees", "pachis", "पच्चीस"],
+    30: ["tees", "tis", "तीस"],
+    40: ["chalees", "chalis", "चालीस"],
+    50: ["pachaas", "pachas", "पचास"],
+    60: ["saath", "sath", "साठ"],
+    70: ["sattar", "सत्तर"],
+    80: ["assi", "assee", "अस्सी"],
+    90: ["nabbe", "nabbey", "नब्बे"],
+    1.5: ["dedh", "derh", "डेढ़", "डेढ"],
+    2.5: ["dhai", "dhaai", "adhai", "arhai", "ढाई", "अढ़ाई"],
+}
+
+ENGLISH_NUMBERS = {
+    1: ["one"], 2: ["two"], 3: ["three"], 4: ["four"], 5: ["five"],
+    6: ["six"], 7: ["seven"], 8: ["eight"], 9: ["nine"], 10: ["ten"],
+    11: ["eleven"], 12: ["twelve"], 13: ["thirteen"], 14: ["fourteen"],
+    15: ["fifteen"], 16: ["sixteen"], 17: ["seventeen"], 18: ["eighteen"],
+    19: ["nineteen"], 20: ["twenty"], 30: ["thirty"], 40: ["forty"],
+    50: ["fifty"], 60: ["sixty"], 70: ["seventy"], 80: ["eighty"], 90: ["ninety"],
+}
+
+TELUGU_NUMBERS = {
+    1: ["ఒకటి", "ఒక"], 2: ["రెండు"], 3: ["మూడు"], 4: ["నాలుగు"],
+    5: ["ఐదు", "అయిదు"], 6: ["ఆరు"], 7: ["ఏడు"], 8: ["ఎనిమిది"],
+    9: ["తొమ్మిది"], 10: ["పది"], 20: ["ఇరవై"], 30: ["ముప్పై"],
+    40: ["నలభై"], 50: ["యాభై"],
+}
+
+# Roman Telugu number words clash with Hindi words, so they are only used
+# when the language is Telugu.
+TELUGU_ROMAN_NUMBERS = {
+    1: ["okati", "oka"], 2: ["rendu"], 3: ["moodu", "mudu"], 4: ["naalugu", "nalugu"],
+    5: ["aidu", "ayidu"], 6: ["aaru"], 7: ["edu", "eedu"], 8: ["enimidi"],
+    9: ["tommidi"], 10: ["padi"], 20: ["iravai"], 50: ["yaabhai", "yabai"],
+}
+
+# x 100, joined with the number before it: "pandrah sau" = 1500
+HUNDRED_WORDS = ["sau", "सौ", "hundred", "hundreds", "వంద", "వందలు", "వందల"]
+TELUGU_ROMAN_HUNDRED = ["vanda", "vandha", "vandalu", "vandala"]
+
+# Bigger multipliers: "dhai hazaar" = 2500, "do lakh pachaas hazaar" = 250000
+BIG_MULTIPLIERS = {
+    1000: ["hazaar", "hazar", "hajar", "hajaar", "hazzar", "हज़ार", "हजार",
+           "thousand", "thousands", "వెయ్యి", "వేయి", "వేలు", "వేల"],
+    100000: ["lakh", "lakhs", "lac", "lacs", "laakh", "लाख", "లక్ష", "లక్షలు", "లక్షల"],
+    10000000: ["crore", "crores", "karod", "karor", "करोड़", "కోటి"],
+}
+TELUGU_ROMAN_BIG = {1000: ["veyyi", "veyi", "velu", "vela"], 100000: ["laksha", "lakshalu"]}
+
+# "5k" = 5000. Only counts straight after a digit.
+K_SUFFIX = ["k"]
+
+# Added to the number that follows: "saade teen" = 3.5, "sava sau" = 125
+FRACTION_MODIFIERS = {
+    0.5: ["saade", "sade", "saadhe", "sadhe", "साढ़े", "साढे"],
+    0.25: ["sava", "savaa", "sawa", "सवा"],
+    -0.25: ["paune", "pone", "पौने"],
+}
+
+# Words that are numbers only when a multiplier, unit, trade or rupee word
+# follows ("do sau", "do bori"), because they also mean "give" / "with".
+AMBIGUOUS_NUMBER_WORDS = ["do", "saath", "sath"]
+
+# ---------------------------------------------------------------- amount clues
+
+# A number followed by one of these is the amount: "1200 mein", "500 rupaye"
+AMOUNT_MARKERS_AFTER = [
+    "rupaye", "rupaiye", "rupay", "rupaya", "rupees", "rupee", "rs", "ru", "inr",
+    "mein", "me", "ka", "ke", "only",
+    "रुपये", "रुपए", "रूपये", "रूपए", "रुपया", "रु", "में", "का", "के",
+    "రూపాయలు", "రూపాయి", "రూ",
+]
+# A number preceded by one of these is the amount: "₹500", "rs 500", "for 1200"
+AMOUNT_MARKERS_BEFORE = ["₹", "rs", "inr", "for", "रु", "రూ"]
+
+# A number followed by one of these is not money at all: "2 baje", "3 din"
+NOT_AMOUNT_AFTER = ["baje", "बजे", "din", "दिन", "day", "days", "ghante", "घंटे",
+                    "hours", "tarikh", "तारीख", "తేదీ", "గంటలు", "రోజులు"]
+
+# ---------------------------------------------------------------- entry types
+
+ADVANCE_WORDS = [
+    "advance", "advanced", "adv", "edvance", "adwance", "peshgi",
+    "एडवांस", "अडवांस", "एडवान्स", "अडवान्स", "पेशगी",
+    "అడ్వాన్స్", "అడ్వాన్సు",
+]
+
+# cash_in: "received" on its own, or a "got" verb together with a money word
+RECEIVED_WORDS = ["received", "receive", "recieved", "jama", "जमा", "అందింది"]
+GOT_VERBS = ["mila", "mile", "mili", "milaa", "aaya", "aaye", "aya", "aye", "got",
+             "मिला", "मिले", "मिली", "आया", "आए", "आये",
+             "వచ్చాయి", "వచ్చింది", "వచ్చాయ్"]
+MONEY_WORDS = ["cash", "paise", "paisa", "paisaa", "rupaye", "rupees", "nakad", "nagad",
+               "payment", "कैश", "पैसे", "पैसा", "नकद", "नगद", "रुपये", "रुपए",
+               "రూపాయలు", "డబ్బు", "డబ్బులు", "క్యాష్"]
+
+# material: canonical item -> words
+MATERIAL_ITEMS = {
+    "cement": ["cement", "siment", "सीमेंट", "सिमेंट", "సిమెంట్"],
+    "sand": ["ret", "reti", "balu", "baalu", "sand", "रेत", "रेती", "बालू", "ఇసుక"],
+    "stone chips": ["gitti", "giti", "gitty", "rodi", "bajri", "aggregate",
+                    "गिट्टी", "गिट्टि", "रोड़ी", "बजरी", "కంకర"],
+    "brick": ["eent", "eet", "brick", "bricks", "ईंट", "ईंटें", "ఇటుక", "ఇటుకలు"],
+    "steel rod": ["sariya", "saria", "sarya", "sariye", "steel", "rod", "rods",
+                  "सरिया", "సరియా", "ఇనుము"],
+    "pipe": ["pipe", "pipes", "पाइप", "పైపు"],
+    "paint": ["paint", "पेंट", "పెయింట్"],
+    "tiles": ["tile", "tiles", "टाइल", "टाइल्स", "టైల్స్"],
+}
+
+# Units: a number right before one of these is a quantity, not the amount
+UNITS = {
+    "bag": ["bag", "bags", "bori", "bora", "boriyan", "boriya", "basta", "bastha",
+            "बोरी", "बोरा", "बोरियां", "बोरियाँ", "बैग", "బస్తా", "బస్తాలు"],
+    "trolley": ["trolley", "trolly", "troli", "trali", "trolleys",
+                "ट्रॉली", "ट्राली", "ट्रोली", "ట్రాలీ"],
+    "tractor": ["tractor", "ट्रैक्टर", "ट्रेक्टर", "ట్రాక్టర్"],
+    "truck": ["truck", "trucks", "ट्रक", "ట్రక్"],
+    "kg": ["kg", "kilo", "kilos", "kilogram", "किलो", "కిలో", "కిలోలు"],
+    "ton": ["ton", "tons", "tonne", "टन", "టన్", "టన్నులు"],
+    "piece": ["piece", "pieces", "pcs", "nag", "नग"],
+    "feet": ["feet", "ft", "फीट", "అడుగులు"],
+    "litre": ["litre", "liter", "litres", "ltr", "लीटर", "లీటర్"],
+}
+
+# expense: (category, item, words). Order matters: earlier rows win.
+TRANSPORT_HIRE_WORDS = ["bhada", "bhaada", "bhara", "bhaara", "kiraya", "kiraaya",
+                        "fare", "hire", "rent", "transport",
+                        "भाड़ा", "भाडा", "किराया", "ट्रांसपोर्ट", "బాడుగ", "కిరాయి"]
+VEHICLES = {
+    "tractor": ["tractor", "ट्रैक्टर", "ट्रेक्टर", "ట్రాక్టర్"],
+    "auto": ["auto", "ऑटो", "ओटो", "ఆటో"],
+    "tempo": ["tempo", "टेम्पो", "टेंपो"],
+    "JCB": ["jcb", "जेसीबी"],
+    "rickshaw": ["rickshaw", "रिक्शा"],
+    "diesel": ["diesel", "डीजल", "డీజిల్"],
+    "petrol": ["petrol", "पेट्रोल", "పెట్రోల్"],
+}
+EXPENSE_ITEMS = [
+    ("food", "chai", ["chai", "chay", "chaay", "tea", "चाय", "టీ", "చాయ్", "ఛాయ్"]),
+    ("food", "food", ["khana", "khaana", "food", "lunch", "dinner", "bhojan",
+                      "खाना", "भोजन", "భోజనం", "అన్నం"]),
+    ("food", "nashta", ["nashta", "naashta", "breakfast", "tiffin", "नाश्ता", "టిఫిన్"]),
+    ("food", "water", ["pani", "paani", "water", "पानी", "నీళ్లు", "నీరు"]),
+    ("tools", "tools", ["tools", "tool", "auzaar", "auzar", "औजार", "పనిముట్లు"]),
+    ("tools", "hammer", ["hammer", "hathoda", "hathaura", "हथौड़ा"]),
+    ("tools", "shovel", ["phawda", "fawda", "phavda", "shovel", "फावड़ा"]),
+    ("tools", "pickaxe", ["kudal", "gainti", "कुदाल", "गैंती"]),
+    ("tools", "tasla", ["tasla", "bucket", "balti", "तसला", "बाल्टी", "బకెట్"]),
+    ("tools", "rope", ["rassi", "rope", "रस्सी"]),
+    ("other", "electricity", ["bijli", "electricity", "बिजली", "కరెంట్"]),
+    ("other", None, ["kharcha", "kharch", "expense", "खर्च", "खर्चा", "ఖర్చు"]),
+]
+
+# ---------------------------------------------------------------- attendance
+
+TRADES = {
+    "mason": ["mason", "masons", "mistri", "mistry", "mistree", "मिस्त्री", "मिस्तरी",
+              "राजमिस्त्री", "मेसन", "మేస్త్రి", "మేస్త్రీ", "మేస్త్రీలు"],
+    "helper": ["helper", "helpers", "हेल्पर", "హెల్పర్", "హెల్పర్లు"],
+    "beldar": ["beldar", "beldaar", "बेलदार"],
+    "labour": ["mazdoor", "majdoor", "mazdur", "labour", "labor", "labourer", "labourers",
+               "coolie", "kooli", "मजदूर", "कुली", "కూలీ", "కూలీలు"],
+    "carpenter": ["carpenter", "carpenters", "badhai", "barhai", "बढ़ई", "कारपेंटर", "వడ్రంగి"],
+    "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది"],
+}
+ATTENDANCE_WORDS = ["aaye", "aae", "aye", "aaya", "aya", "hazir", "haazir", "hajir",
+                    "present", "came", "आए", "आये", "आया", "हाजिर", "हाज़िर",
+                    "వచ్చారు", "హాజరు"]
+
+# ---------------------------------------------------------------- payment
+
+PAYMENT_UPI = ["upi", "gpay", "googlepay", "google", "phonepe", "phonpe", "paytm",
+               "online", "यूपीआई", "पेटीएम", "ऑनलाइन", "యూపీఐ", "ఆన్లైన్"]
+PAYMENT_CREDIT = ["udhaar", "udhar", "udhaari", "udhari", "baaki", "baki", "credit",
+                  "उधार", "उधारी", "बाकी", "క్రెడిట్", "అప్పు", "బాకీ"]
+
+# ---------------------------------------------------------------- questions
+
+# Any of these makes the sentence a question
+QUESTION_WORDS = ["kitna", "kitne", "kitni", "kitnaa", "kitana", "how",
+                  "कितना", "कितने", "कितनी", "ఎంత", "ఎన్ని", "entha", "enta", "enni"]
+# These make it a question only when the sentence has no amount
+QUESTION_WORDS_WEAK = ["kya", "batao", "bataiye", "bolo", "what", "tell",
+                       "क्या", "बताओ", "बताइए", "ఏమిటి", "చెప్పు"]
+
+TOPIC_DUE_WORDS = ["baaki", "baki", "udhaar", "udhar", "dena", "due", "owe", "owed",
+                   "pending", "बाकी", "उधार", "देना", "బాకీ", "ఇవ్వాలి"]
+TOPIC_ATTENDANCE_WORDS = ["hazri", "haziri", "attendance", "हाजिरी", "హాజరు"]
+TOPIC_SPEND_WORDS = ["kharcha", "kharch", "kharche", "spent", "spend", "spending",
+                     "expense", "expenses", "खर्च", "खर्चा", "खर्चे", "ఖర్చు"]
+TOPIC_CASH_WORDS = ["cash", "paise", "paisa", "bacha", "bache", "bachi", "balance",
+                    "haath", "hand", "galla", "कैश", "पैसे", "पैसा", "बचा", "बचे", "बची",
+                    "हाथ", "गल्ला", "నగదు", "డబ్బు", "డబ్బులు", "మిగిలింది"]
+
+# ---------------------------------------------------------------- names
+
+PARTICLE_KO = ["ko", "को", "కి", "కు"]          # name before it is the person
+PARTICLE_KO_TE_ROMAN = ["ki", "ku"]
+PARTICLE_SE = ["se", "से", "నుండి", "నుంచి", "దగ్గర", "nundi", "nunchi", "daggara"]  # vendor / source
+PARTICLE_KA = ["ka", "ki", "ke", "का", "की", "के"]  # "Balaji ka kitna baaki"
+TELUGU_ATTACHED_SUFFIXES = ["నుండి", "నుంచి", "దగ్గర", "కు", "కి"]
+EN_PERSON_BEFORE = ["to", "paid", "gave", "pay"]  # "advance to Ramesh"
+EN_VENDOR_BEFORE = ["from"]                     # "cement from Balaji"
+
+# Dropped from names: "Ramesh bhai" -> Ramesh
+HONORIFICS = ["bhai", "bhaiya", "bhaiyya", "ji", "jee", "sahab", "saab", "saheb",
+              "भाई", "भैया", "जी", "साहब", "garu", "gaaru", "గారు", "anna", "అన్న"]
+
+# Never part of a name
+STOPWORDS = [
+    "aaj", "aj", "kal", "abhi", "total", "kul", "sab", "sabhi", "maine", "mene", "humne",
+    "hamne", "hum", "main", "mai", "mera", "meri", "ne", "aur", "and", "the", "a", "an",
+    "of", "is", "was", "diya", "diye", "di", "de", "dena", "liya", "liye", "lo", "le",
+    "kiya", "kiye", "kar", "karo", "hua", "hue", "hui", "hai", "hain", "tha", "thi",
+    "gaya", "gaye", "raha", "rahe", "wala", "wale", "for", "with", "today", "yesterday",
+    "ab", "bhi", "to", "toh", "ok", "okay", "please", "save",
+    "आज", "कल", "अभी", "कुल", "टोटल", "सब", "मैंने", "हमने", "ने", "और", "दिया", "दिए",
+    "दी", "दे", "लिया", "किया", "हुआ", "हुए", "है", "हैं", "था", "भी", "तो",
+    "ఈరోజు", "నేడు", "మొత్తం", "ఇచ్చాను", "ఇచ్చా", "మరియు", "లో",
+]
+
+# Roman words that suggest the sentence is Hindi rather than English
+HINDI_ROMAN_HINTS = ["ko", "se", "diya", "diye", "mein", "ka", "ki", "ke", "hai", "aaj",
+                     "kitna", "kitne", "mila", "mile", "aur", "hua", "aaye", "rupaye",
+                     "udhaar", "baaki", "bhada", "wala", "kharcha", "paise"]
+
+
+# ---------------------------------------------------------------- lookups
+# Built once from the lists above: normalised word -> value.
+
+def _rev(groups) -> dict:
+    out = {}
+    for value, words in groups.items():
+        for w in words:
+            out.setdefault(norm(w), value)
+    return out
+
+
+def _set(*lists) -> frozenset:
+    return frozenset(norm(w) for words in lists for w in words)
+
+
+NUM_SMALL = _rev(HINDI_NUMBERS) | _rev(ENGLISH_NUMBERS) | _rev(TELUGU_NUMBERS)
+NUM_SMALL_TE_ROMAN = _rev(TELUGU_ROMAN_NUMBERS)
+NUM_HUNDRED = _set(HUNDRED_WORDS)
+NUM_HUNDRED_TE_ROMAN = _set(TELUGU_ROMAN_HUNDRED)
+NUM_BIG = _rev(BIG_MULTIPLIERS)
+NUM_BIG_TE_ROMAN = _rev(TELUGU_ROMAN_BIG)
+NUM_K = _set(K_SUFFIX)
+NUM_MOD = _rev(FRACTION_MODIFIERS)
+NUM_AMBIGUOUS = _set(AMBIGUOUS_NUMBER_WORDS)
+
+MARK_AFTER = _set(AMOUNT_MARKERS_AFTER)
+MARK_BEFORE = _set(AMOUNT_MARKERS_BEFORE)
+NOT_AMOUNT = _set(NOT_AMOUNT_AFTER)
+
+ADVANCE = _set(ADVANCE_WORDS)
+RECEIVED = _set(RECEIVED_WORDS)
+GOT = _set(GOT_VERBS)
+MONEY = _set(MONEY_WORDS)
+ITEM_OF = _rev(MATERIAL_ITEMS)
+UNIT_OF = _rev(UNITS)
+HIRE = _set(TRANSPORT_HIRE_WORDS)
+VEHICLE_OF = _rev(VEHICLES)
+EXPENSE_OF = {}
+for _cat, _item, _words in EXPENSE_ITEMS:
+    for _w in _words:
+        EXPENSE_OF.setdefault(norm(_w), (_cat, _item))
+TRADE_OF = _rev(TRADES)
+ATTENDANCE = _set(ATTENDANCE_WORDS)
+UPI = _set(PAYMENT_UPI)
+CREDIT = _set(PAYMENT_CREDIT)
+
+QUESTION = _set(QUESTION_WORDS)
+QUESTION_WEAK = _set(QUESTION_WORDS_WEAK)
+TOPIC_DUE = _set(TOPIC_DUE_WORDS)
+TOPIC_ATTENDANCE = _set(TOPIC_ATTENDANCE_WORDS, ATTENDANCE_WORDS) | frozenset(TRADE_OF)
+TOPIC_SPEND = _set(TOPIC_SPEND_WORDS)
+TOPIC_CASH = _set(TOPIC_CASH_WORDS)
+
+KO = _set(PARTICLE_KO)
+KO_TE_ROMAN = _set(PARTICLE_KO_TE_ROMAN)
+SE = _set(PARTICLE_SE)
+KA = _set(PARTICLE_KA)
+TE_SUFFIXES = [norm(s) for s in TELUGU_ATTACHED_SUFFIXES]
+EN_PERSON = _set(EN_PERSON_BEFORE)
+EN_VENDOR = _set(EN_VENDOR_BEFORE)
+HONORIFIC = _set(HONORIFICS)
+STOP = _set(STOPWORDS)
+HINDI_HINTS = _set(HINDI_ROMAN_HINTS)
+
+# Item and expense words that may appear inside a shop name ("Sri Sai Sand Supply")
+NAME_SAFE_KEYWORDS = frozenset(ITEM_OF) | frozenset(EXPENSE_OF) | frozenset(VEHICLE_OF)
+
+# Everything that can never be (the edge of) a name
+ALL_KEYWORDS = (
+    frozenset(NUM_SMALL) | frozenset(NUM_SMALL_TE_ROMAN) | NUM_HUNDRED | NUM_HUNDRED_TE_ROMAN
+    | frozenset(NUM_BIG) | frozenset(NUM_BIG_TE_ROMAN) | frozenset(NUM_MOD)
+    | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | RECEIVED | GOT | MONEY
+    | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
+    | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
+    | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
+    | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
+)

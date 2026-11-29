@@ -1,0 +1,464 @@
+"""Rule-based parser: one spoken sentence -> ledger entries or a question.
+
+Works with no API key. Handles Roman Hindi, Devanagari Hindi, English and
+basic Telugu. When something is unclear it lists the field in "missing"
+instead of guessing. All keyword lists live in lexicon.py.
+"""
+
+import re
+from dataclasses import dataclass
+
+from . import lexicon as L
+from .names import clean_name, match_name
+
+ENTRY_TYPES = ("advance", "material", "expense", "cash_in", "attendance")
+QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
+
+_DIGIT_MAP = {ord(c): str(i) for i, c in enumerate("०१२३४५६७८९")}
+_DIGIT_MAP.update({ord(c): str(i) for i, c in enumerate("౦౧౨౩౪౫౬౭౮౯")})
+_NUMBER_RE = re.compile(r"^\d+(\.\d+)?$")
+
+
+@dataclass
+class Token:
+    raw: str   # as heard, for names
+    key: str   # normalised, for keyword lookups
+
+
+@dataclass
+class Span:
+    start: int
+    end: int    # exclusive
+    value: float
+
+
+# ---------------------------------------------------------------- tokens
+
+def _is_indic(s: str) -> bool:
+    return any(0x0900 <= ord(c) <= 0x097F or 0x0C00 <= ord(c) <= 0x0C7F for c in s)
+
+
+def _is_telugu(s: str) -> bool:
+    return any(0x0C00 <= ord(c) <= 0x0C7F for c in s)
+
+
+def tokenize(text: str) -> list[Token]:
+    t = text.translate(_DIGIT_MAP)
+    t = re.sub(r"(?<=\d),(?=\d)", "", t)              # 1,200 / 1,00,000 -> plain digits
+    t = t.replace("₹", " ₹ ")
+    t = re.sub(r"(?<=\d)/-", " ", t)                  # 500/-
+    t = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", t)         # dots, except decimal points
+    t = re.sub(r"(?<=\d)(?=[^\d\s.])", " ", t)        # 500rs -> 500 rs
+    t = re.sub(r"(?<=[^\d\s.₹])(?=\d)", " ", t)       # rs500 -> rs 500
+    t = re.sub(r"[,;:!?\"'“”‘’()\[\]{}।॥|/\\\-–—]+", " ", t)
+
+    tokens = []
+    for raw in t.split():
+        key = L.norm(raw)
+        # Telugu often joins the case ending to the name: రమేష్‌కు -> రమేష్ + కు
+        if _is_telugu(key) and key not in L.ALL_KEYWORDS:
+            for suffix in L.TE_SUFFIXES:
+                if key.endswith(suffix) and len(key) > len(suffix) + 1:
+                    stem = key[: -len(suffix)]
+                    tokens.append(Token(raw=stem, key=stem))
+                    raw, key = suffix, suffix
+                    break
+        tokens.append(Token(raw=raw, key=key))
+    return tokens
+
+
+def _find(key: str, table):
+    """Look a word up in a lexicon table; Indic words may carry a suffix (बोरियां)."""
+    if key in table:
+        return table[key] if isinstance(table, dict) else True
+    if _is_indic(key) and len(key) >= 3:
+        for word in table:
+            if len(word) >= 3 and _is_indic(word) and key.startswith(word):
+                return table[word] if isinstance(table, dict) else True
+    return None
+
+
+def _any(tokens: list[Token], table) -> bool:
+    return any(_find(t.key, table) is not None for t in tokens)
+
+
+def _first(tokens: list[Token], table):
+    for t in tokens:
+        value = _find(t.key, table)
+        if value is not None:
+            return value
+    return None
+
+
+# ---------------------------------------------------------------- language
+
+def detect_language(text: str, tokens: list[Token], hint: str | None) -> str:
+    hint = (hint or "").split("-")[0].strip().lower()
+    if any(0x0C00 <= ord(c) <= 0x0C7F for c in text):
+        return "te"
+    if any(0x0900 <= ord(c) <= 0x097F for c in text):
+        return "hi"
+    if any(t.key in L.HINDI_HINTS for t in tokens):
+        return "hi"
+    if hint in ("hi", "te", "en"):
+        return hint
+    return "en"
+
+
+# ---------------------------------------------------------------- numbers
+
+def _num_kind(key: str, lang: str):
+    if _NUMBER_RE.match(key):
+        return "digit", float(key)
+    if key in L.NUM_SMALL:
+        return "small", float(L.NUM_SMALL[key])
+    if key in L.NUM_HUNDRED:
+        return "hundred", 100.0
+    if key in L.NUM_BIG:
+        return "big", float(L.NUM_BIG[key])
+    if key in L.NUM_MOD:
+        return "mod", float(L.NUM_MOD[key])
+    if key in L.NUM_K:
+        return "k", 1000.0
+    if lang == "te":
+        if key in L.NUM_SMALL_TE_ROMAN:
+            return "small", float(L.NUM_SMALL_TE_ROMAN[key])
+        if key in L.NUM_HUNDRED_TE_ROMAN:
+            return "hundred", 100.0
+        if key in L.NUM_BIG_TE_ROMAN:
+            return "big", float(L.NUM_BIG_TE_ROMAN[key])
+    return None, None
+
+
+def _ambiguous_is_number(tokens: list[Token], j: int, lang: str) -> bool:
+    """"do"/"saath" count as numbers only before a multiplier, unit, trade or rupee word."""
+    if j + 1 >= len(tokens):
+        return False
+    nxt = tokens[j + 1].key
+    kind, _ = _num_kind(nxt, lang)
+    return (kind in ("hundred", "big")
+            or _find(nxt, L.UNIT_OF) is not None
+            or _find(nxt, L.TRADE_OF) is not None
+            or _find(nxt, L.ITEM_OF) is not None
+            or nxt in L.MARK_AFTER)
+
+
+def _read_number(tokens: list[Token], start: int, lang: str) -> Span | None:
+    total = 0.0
+    current = None        # the part below the last big multiplier
+    pending_mod = None    # saade / sava / paune waiting for its number
+    last = None
+    j = start
+    while j < len(tokens):
+        key = tokens[j].key
+        kind, val = _num_kind(key, lang)
+        if kind is None:
+            break
+        if kind == "small" and key in L.NUM_AMBIGUOUS and not _ambiguous_is_number(tokens, j, lang):
+            break
+        if kind in ("digit", "small"):
+            if last in ("digit", "small"):
+                break                     # "3 500" are two numbers
+            v = val + (pending_mod or 0)
+            pending_mod = None
+            current = (current or 0) + v if last == "hundred" else v
+        elif kind == "mod":
+            if last in ("digit", "small", "hundred", "mod"):
+                break
+            pending_mod = val
+        elif kind == "hundred":
+            if last == "hundred":
+                break
+            base = current if current is not None else 1 + (pending_mod or 0)
+            pending_mod = None
+            current = base * 100
+        elif kind == "k":
+            if last != "digit":
+                break
+            total += (current or 0) * 1000
+            current = None
+        else:  # big
+            base = current if current is not None else 1 + (pending_mod or 0)
+            pending_mod = None
+            total += base * val
+            current = None
+        last = kind
+        j += 1
+
+    if last == "mod":       # a dangling "saade" is not a number
+        j -= 1
+        if j <= start:
+            return None
+    if j == start:
+        return None
+    return Span(start, j, total + (current or 0))
+
+
+def find_numbers(tokens: list[Token], lang: str) -> list[Span]:
+    spans, i = [], 0
+    while i < len(tokens):
+        span = _read_number(tokens, i, lang)
+        if span:
+            spans.append(span)
+            i = span.end
+        else:
+            i += 1
+    return spans
+
+
+def _clean_number(v: float):
+    return int(v) if float(v).is_integer() else round(v, 2)
+
+
+# ---------------------------------------------------------------- names
+
+def _is_name_token(key: str) -> bool:
+    return (bool(re.search(r"\w", key))
+            and not _NUMBER_RE.match(key)
+            and key not in L.ALL_KEYWORDS
+            and key not in L.KO_TE_ROMAN)
+
+
+def _display(raw: str) -> str:
+    return raw.title() if raw.isascii() and raw.islower() else raw
+
+
+def _name_before(tokens: list[Token], idx: int, max_words: int = 4) -> str | None:
+    """Words right before a particle: "Balaji Traders se" -> "Balaji Traders"."""
+    words = []
+    j = idx - 1
+    while j >= 0 and len(words) < max_words:
+        key = tokens[j].key
+        if key in L.HONORIFIC:
+            j -= 1
+            continue
+        if _is_name_token(key):
+            words.append(tokens[j].raw)
+        elif (words and key in L.NAME_SAFE_KEYWORDS and j > 0
+              and _is_name_token(tokens[j - 1].key)):
+            words.append(tokens[j].raw)    # "Sri Sai Sand Supply": "Sand" is part of the name
+        else:
+            break
+        j -= 1
+    name = clean_name(" ".join(_display(w) for w in reversed(words)))
+    return name or None
+
+
+def _name_after(tokens: list[Token], idx: int, max_words: int = 4) -> str | None:
+    """English: "advance to Ramesh", "cement from Balaji Traders"."""
+    words = []
+    j = idx + 1
+    while j < len(tokens) and len(words) < max_words:
+        key = tokens[j].key
+        if key in L.HONORIFIC:
+            j += 1
+            continue
+        if not _is_name_token(key):
+            break
+        words.append(tokens[j].raw)
+        j += 1
+    name = clean_name(" ".join(_display(w) for w in words))
+    return name or None
+
+
+def _name_near(tokens: list[Token], before: frozenset, after: frozenset = frozenset()) -> str | None:
+    for i, t in enumerate(tokens):
+        if t.key in before:
+            name = _name_before(tokens, i)
+            if name:
+                return name
+    for i, t in enumerate(tokens):
+        if t.key in after:
+            name = _name_after(tokens, i)
+            if name:
+                return name
+    return None
+
+
+# ---------------------------------------------------------------- building blocks
+
+def _classify_spans(tokens: list[Token], spans: list[Span]):
+    """Split numbers into amount candidates, quantities and head counts."""
+    amounts, quantities, counts = [], [], []
+    for s in spans:
+        after = tokens[s.end].key if s.end < len(tokens) else None
+        before = tokens[s.start - 1].key if s.start > 0 else None
+        unit = _find(after, L.UNIT_OF) if after else None
+        trade = _find(after, L.TRADE_OF) if after else None
+        if unit:
+            quantities.append((s.value, unit))
+        elif trade:
+            counts.append((trade, s.value))
+        elif after in L.NOT_AMOUNT:
+            continue
+        else:
+            marked = (after in L.MARK_AFTER) or (before in L.MARK_BEFORE)
+            amounts.append((s.value, marked))
+    return amounts, quantities, counts
+
+
+def _pick_amount(amounts) -> int | None:
+    if not amounts:
+        return None
+    marked = [v for v, m in amounts if m]
+    value = max(marked) if marked else max(v for v, _ in amounts)
+    value = int(round(value))
+    return value if value > 0 else None
+
+
+def _payment(tokens: list[Token]) -> str:
+    if _any(tokens, L.UPI):
+        return "upi"
+    if _any(tokens, L.CREDIT):
+        return "credit"
+    return "cash"
+
+
+def _blank_entry(entry_type: str) -> dict:
+    return {
+        "type": entry_type, "amount": None, "person": None, "vendor": None,
+        "item": None, "quantity": None, "unit": None, "category": None,
+        "payment": "cash", "attendance": None, "note": None, "missing": [],
+    }
+
+
+def _result(kind: str, lang: str, entries=None, question=None) -> dict:
+    return {"kind": kind, "language": lang, "entries": entries or [],
+            "question": question, "source": "rules"}
+
+
+# ---------------------------------------------------------------- questions
+
+def _is_question(text: str, tokens: list[Token], has_amount: bool) -> bool:
+    if any(t.key in L.QUESTION for t in tokens):
+        return True
+    weak = "?" in text or any(t.key in L.QUESTION_WEAK for t in tokens)
+    return weak and not has_amount
+
+
+def _parse_question(tokens: list[Token], workers, vendors) -> dict:
+    name = None
+    if _any(tokens, L.ADVANCE):
+        topic = "worker_advance"
+        name = _name_near(tokens, L.KO | L.KA, L.EN_PERSON)
+        match = match_name(name, workers or [])
+        name = match["name"] if match else name
+    elif _any(tokens, L.TOPIC_DUE):
+        topic = "vendor_due"
+        name = _name_near(tokens, L.KO | L.KA | L.SE, L.EN_PERSON | L.EN_VENDOR)
+        match = match_name(name, vendors or [])
+        name = match["name"] if match else name
+    elif _any(tokens, L.TOPIC_ATTENDANCE):
+        topic = "attendance_today"
+    elif _any(tokens, L.TOPIC_SPEND):
+        topic = "spend_today"
+    elif _any(tokens, L.TOPIC_CASH):
+        topic = "cash_in_hand"
+    else:
+        topic = "spend_today"
+    return {"topic": topic, "name": name}
+
+
+# ---------------------------------------------------------------- entries
+
+def _expense_details(tokens: list[Token]):
+    """Return (category, item) for an expense, or None if no expense word."""
+    vehicle = _first(tokens, L.VEHICLE_OF)
+    hire = _any(tokens, L.HIRE)
+    if vehicle and vehicle in ("diesel", "petrol"):
+        return "transport", vehicle
+    if vehicle and hire:
+        return "transport", f"{vehicle} hire"
+    if hire:
+        return "transport", "hire"
+    if vehicle:
+        return "transport", vehicle
+    found = _first(tokens, L.EXPENSE_OF)
+    if found:
+        return found
+    return None
+
+
+def _entry_type(tokens: list[Token], person: str | None) -> str:
+    has_item = _any(tokens, L.ITEM_OF)
+    has_advance = _any(tokens, L.ADVANCE)
+    got_money = _any(tokens, L.GOT) and _any(tokens, L.MONEY)
+    if (_any(tokens, L.RECEIVED) or got_money) and not has_item and not has_advance:
+        return "cash_in"
+    if has_advance:
+        return "advance"
+    if _any(tokens, L.HIRE):
+        return "expense"               # "cement ka bhada" is transport, not material
+    if has_item:
+        return "material"
+    if _expense_details(tokens):
+        return "expense"
+    if _any(tokens, L.UNIT_OF):
+        return "material"
+    if person:
+        return "advance"               # "dhai hazaar Ramesh ko UPI se"
+    return "expense"
+
+
+def parse(text: str, language: str | None = None,
+          workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
+    """Parse one sentence. workers/vendors (optional) are saved records used to
+    match spoken names to existing people: {"name": ..., "aliases": [...]}"""
+    text = (text or "").strip()
+    tokens = tokenize(text)
+    lang = detect_language(text, tokens, language)
+    if not tokens:
+        return _result("entries", lang)
+
+    spans = find_numbers(tokens, lang)
+    amounts, quantities, counts = _classify_spans(tokens, spans)
+
+    if _is_question(text, tokens, bool(amounts)):
+        return _result("question", lang, question=_parse_question(tokens, workers, vendors))
+
+    # Attendance: "aaj 5 mason aur 8 helper aaye"
+    has_attendance_word = _any(tokens, L.ATTENDANCE)
+    if counts and (has_attendance_word or not amounts):
+        entry = _blank_entry("attendance")
+        merged: dict[str, int] = {}
+        for trade, count in counts:
+            merged[trade] = merged.get(trade, 0) + int(round(count))
+        entry["attendance"] = [{"trade": t, "count": c} for t, c in merged.items()]
+        entry["payment"] = None
+        return _result("entries", lang, entries=[entry])
+
+    ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
+    person = _name_near(tokens, ko, L.EN_PERSON)
+    entry_type = _entry_type(tokens, person)
+    entry = _blank_entry(entry_type)
+    entry["amount"] = _pick_amount(amounts)
+    entry["payment"] = _payment(tokens)
+
+    if quantities:
+        qty, unit = quantities[0]
+        entry["quantity"], entry["unit"] = _clean_number(qty), unit
+
+    if entry_type == "advance":
+        match = match_name(person, workers or [])
+        entry["person"] = match["name"] if match else person
+        if not entry["person"]:
+            entry["missing"].append("person")
+    elif entry_type == "material":
+        entry["item"] = _first(tokens, L.ITEM_OF)
+        if not entry["unit"]:
+            entry["unit"] = _first(tokens, L.UNIT_OF)
+        vendor = _name_near(tokens, L.SE, L.EN_VENDOR)
+        match = match_name(vendor, vendors or [])
+        entry["vendor"] = match["name"] if match else vendor
+        if not entry["vendor"]:
+            entry["missing"].append("vendor")
+    elif entry_type == "expense":
+        entry["category"], entry["item"] = _expense_details(tokens) or ("other", None)
+    elif entry_type == "cash_in":
+        source = _name_near(tokens, L.SE, L.EN_VENDOR)
+        if source:
+            entry["note"] = f"From {source}"
+
+    if entry["amount"] is None:
+        entry["missing"].insert(0, "amount")
+    return _result("entries", lang, entries=[entry])
