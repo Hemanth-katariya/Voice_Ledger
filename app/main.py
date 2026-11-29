@@ -7,8 +7,11 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from . import config, db
+from .entries import ENTRY_SELECT, EntryError, clean_entry, load_people, save_entry
+from .parser import parse
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -52,17 +55,6 @@ def status():
             "understanding": understanding,
         },
     }
-
-
-ENTRY_SELECT = """
-    SELECT e.id, e.site, e.date, e.created_at, e.type, e.amount,
-           e.person_id, w.name AS person, e.vendor_id, v.name AS vendor,
-           e.item, e.quantity, e.unit, e.category, e.payment, e.note,
-           e.spoken_text, e.language
-    FROM entries e
-    LEFT JOIN workers w ON w.id = e.person_id
-    LEFT JOIN vendors v ON v.id = e.vendor_id
-"""
 
 
 def _check_date(date: str | None) -> str:
@@ -123,3 +115,57 @@ def today(date: str | None = Query(default=None)):
         "attendance": {"total": sum(t["count"] for t in trades), "by_trade": trades},
         "entries": entries,
     }
+
+
+# ---------------------------------------------------------------- parse and save
+
+class ParseIn(BaseModel):
+    text: str = ""
+    language: str | None = None
+
+
+@app.post("/api/parse")
+def parse_sentence(body: ParseIn):
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Nothing was heard. Please speak or type again.")
+    if len(text) > 500:
+        raise HTTPException(status_code=400, detail="That is too long. Say one entry at a time.")
+    with db.get_conn() as conn:
+        workers = load_people(conn, "workers")
+        vendors = load_people(conn, "vendors")
+    return parse(text, body.language, workers=workers, vendors=vendors)
+
+
+class AttendanceRow(BaseModel):
+    trade: str | None = None
+    count: float | str | None = None
+
+
+class EntryIn(BaseModel):
+    type: str | None = None
+    amount: float | str | None = None
+    person: str | None = None
+    vendor: str | None = None
+    item: str | None = None
+    quantity: float | str | None = None
+    unit: str | None = None
+    category: str | None = None
+    payment: str | None = None
+    note: str | None = None
+    attendance: list[AttendanceRow] | None = None
+    spoken_text: str | None = None
+    language: str | None = None
+    date: str | None = None
+
+
+@app.post("/api/entries", status_code=201)
+def create_entry(body: EntryIn):
+    data = body.model_dump()
+    day = _check_date(data.pop("date"))
+    try:
+        entry = clean_entry(data)
+    except EntryError as err:
+        raise HTTPException(status_code=422, detail=str(err))
+    with db.get_conn() as conn:
+        return save_entry(conn, entry, day)

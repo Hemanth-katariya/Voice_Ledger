@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f3d2e">
   <title>Voice Ledger</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%99%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -40,7 +41,16 @@
           <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
         </svg>
       </button>
-      <p class="mic-hint">Tap and speak</p>
+      <p id="mic-hint" class="mic-hint">Tap and speak</p>
+      <p id="live-text" class="live-text" aria-live="polite" hidden></p>
+      <p id="no-voice" class="banner banner-info" hidden>Voice works in Chrome. You can type instead.</p>
+
+      <form id="type-form" class="type-form" autocomplete="off">
+        <label for="type-input" class="visually-hidden">Type an entry</label>
+        <input id="type-input" type="text" enterkeyhint="go"
+               placeholder="Or type: Ramesh ko 500 advance diya">
+        <button type="submit" class="btn btn-dark">Go</button>
+      </form>
     </section>
 
     <nav class="nav" aria-label="Screens">
@@ -57,6 +67,110 @@
     </section>
 
     <footer class="status" id="status-line">Loading…</footer>
+  </div>
+
+  <!-- Confirm card -->
+  <div id="card" class="sheet" role="dialog" aria-modal="true" aria-labelledby="card-title" hidden>
+    <div class="sheet-inner">
+      <div class="card-head">
+        <h2 id="card-title">Check and save</h2>
+        <p class="heard-label">Heard</p>
+        <p id="card-heard" class="heard"></p>
+      </div>
+
+      <div id="card-voice" class="voice-pill" hidden>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="card-voice-text"></span>
+      </div>
+
+      <form id="card-form" class="fields" autocomplete="off">
+        <div class="field">
+          <label for="f-type">Type</label>
+          <select id="f-type" name="type">
+            <option value="advance">🤝 Advance</option>
+            <option value="material">🧱 Material</option>
+            <option value="expense">🧾 Expense</option>
+            <option value="cash_in">💰 Cash received</option>
+            <option value="attendance">👷 Attendance</option>
+          </select>
+        </div>
+
+        <div class="field" data-for="advance material expense cash_in" data-field="amount">
+          <label for="f-amount">Amount (₹)</label>
+          <input id="f-amount" name="amount" type="text" inputmode="numeric" placeholder="0">
+        </div>
+
+        <div class="field" data-for="advance" data-field="person">
+          <label for="f-person">Given to</label>
+          <input id="f-person" name="person" type="text" placeholder="Worker name">
+        </div>
+
+        <div class="field" data-for="material" data-field="vendor">
+          <label for="f-vendor">From shop</label>
+          <input id="f-vendor" name="vendor" type="text" placeholder="Shop / vendor name">
+        </div>
+
+        <div class="field" data-for="material expense">
+          <label for="f-item">Item</label>
+          <input id="f-item" name="item" type="text" list="item-options" placeholder="cement, sand, chai…">
+          <datalist id="item-options">
+            <option value="cement"><option value="sand"><option value="brick">
+            <option value="stone chips"><option value="steel rod"><option value="chai">
+            <option value="food"><option value="tractor hire"><option value="auto">
+          </datalist>
+        </div>
+
+        <div class="field-row" data-for="material">
+          <div class="field">
+            <label for="f-quantity">Quantity</label>
+            <input id="f-quantity" name="quantity" type="text" inputmode="decimal" placeholder="—">
+          </div>
+          <div class="field">
+            <label for="f-unit">Unit</label>
+            <input id="f-unit" name="unit" type="text" list="unit-options" placeholder="bag, trolley…">
+            <datalist id="unit-options">
+              <option value="bag"><option value="trolley"><option value="tractor">
+              <option value="truck"><option value="kg"><option value="ton"><option value="piece">
+            </datalist>
+          </div>
+        </div>
+
+        <div class="field" data-for="expense">
+          <label for="f-category">Category</label>
+          <select id="f-category" name="category">
+            <option value="transport">Transport</option>
+            <option value="tools">Tools</option>
+            <option value="food">Food</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+
+        <div class="field" data-for="advance material expense cash_in">
+          <span class="label">Paid by</span>
+          <div class="segmented" role="radiogroup" aria-label="Paid by">
+            <label><input type="radio" name="payment" value="cash"><span>Cash</span></label>
+            <label><input type="radio" name="payment" value="upi"><span>UPI</span></label>
+            <label><input type="radio" name="payment" value="credit"><span>Udhaar</span></label>
+          </div>
+        </div>
+
+        <div class="field" data-for="attendance" data-field="attendance">
+          <span class="label">Who came</span>
+          <div id="att-rows" class="att-rows"></div>
+          <button type="button" id="att-add" class="btn btn-light">+ Add trade</button>
+        </div>
+      </form>
+
+      <p id="card-error" class="banner banner-error" role="alert" hidden></p>
+
+      <div class="card-actions">
+        <button type="button" id="btn-save" class="btn btn-save">Save</button>
+        <div class="card-actions-row">
+          <button type="button" id="btn-fix" class="btn btn-light">🎙 Fix by voice</button>
+          <button type="button" id="btn-cancel" class="btn btn-light">Cancel</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
