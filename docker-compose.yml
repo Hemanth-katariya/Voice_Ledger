@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    # No env_file on purpose: the app must start with no .env present.
+    # If a .env exists, Compose reads it to fill these in; otherwise they are empty.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SITE_NAME: ${SITE_NAME:-Demo Site}
+    volumes:
+      - ledger-data:/data
+    restart: unless-stopped
+
+volumes:
+  ledger-data:

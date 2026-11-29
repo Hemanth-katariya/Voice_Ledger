@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f3d2e">
+  <title>Voice Ledger</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <h1 id="site-name">Voice Ledger</h1>
+      <p id="today-date" class="date"></p>
+    </header>
+
+    <div id="load-error" class="banner banner-error" hidden>
+      Could not load today's data. Check that the server is running, then refresh.
+    </div>
+
+    <section class="tiles" aria-label="Today at a glance">
+      <div class="tile">
+        <span class="tile-label">Spent today</span>
+        <span class="tile-value" id="tile-spent">–</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Cash in hand</span>
+        <span class="tile-value" id="tile-cash">–</span>
+      </div>
+      <div class="tile">
+        <span class="tile-label">Workers present</span>
+        <span class="tile-value" id="tile-workers">–</span>
+        <span class="tile-sub" id="tile-workers-sub"></span>
+      </div>
+    </section>
+
+    <section class="mic-area">
+      <button id="mic-btn" class="mic" type="button" aria-label="Tap to speak">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+        </svg>
+      </button>
+      <p class="mic-hint">Tap and speak</p>
+    </section>
+
+    <nav class="nav" aria-label="Screens">
+      <button type="button" class="nav-btn" data-screen="Ledger">Ledger</button>
+      <button type="button" class="nav-btn" data-screen="People">People</button>
+      <button type="button" class="nav-btn" data-screen="Daily summary">Daily summary</button>
+      <button type="button" class="nav-btn" data-screen="Settings">Settings</button>
+    </nav>
+
+    <section class="entries" aria-labelledby="entries-title">
+      <h2 id="entries-title">Today's entries</h2>
+      <ul id="entry-list" class="entry-list"></ul>
+      <p id="entries-empty" class="empty" hidden>No entries yet today. Tap the mic to add one.</p>
+    </section>
+
+    <footer class="status" id="status-line">Loading…</footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
