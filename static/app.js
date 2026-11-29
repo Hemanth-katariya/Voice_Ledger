@@ -254,32 +254,48 @@ function stopListening() {
   }
 }
 
+// How long a pause means "I'm done talking". Chrome on its own stops at the
+// first short pause, which cuts people off mid-sentence, so we decide instead.
+const PAUSE = { entry: 2200, field: 1800, yesno: 1500 };
+const WAIT_FOR_FIRST_WORD_MS = 8000;
+const MAX_LISTEN_MS = 20000;
+
 /**
  * Listen for one phrase. Resolves with the text ("" if nothing heard),
  * or null if cancelled. Rejects with a readable message on mic errors.
+ * Keeps listening until the speaker pauses for `pauseMs`, or taps stop.
  */
-function listen(onInterim) {
+function listen(onInterim, pauseMs = PAUSE.entry) {
   return new Promise((resolve, reject) => {
     const rec = new SR();
     rec.lang = speechLang();
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
     rec.maxAlternatives = 1;
     let finalText = "";
     let interimText = "";
     let error = null;
 
+    let pauseTimer = setTimeout(() => rec.stop(), WAIT_FOR_FIRST_WORD_MS);
+    const maxTimer = setTimeout(() => rec.stop(), MAX_LISTEN_MS);
+
     rec.onresult = (ev) => {
+      // Rebuild from all results each time: correct on desktop and Android.
+      finalText = "";
       interimText = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      for (let i = 0; i < ev.results.length; i++) {
         const r = ev.results[i];
         if (r.isFinal) finalText += r[0].transcript + " ";
         else interimText += r[0].transcript;
       }
       if (onInterim) onInterim((finalText + interimText).trim());
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(() => rec.stop(), pauseMs);
     };
     rec.onerror = (ev) => { error = ev.error; };
     rec.onend = () => {
+      clearTimeout(pauseTimer);
+      clearTimeout(maxTimer);
       if (activeRec === rec) activeRec = null;
       if (error === "aborted") return resolve(null);
       if (error && error !== "no-speech") {
@@ -616,13 +632,13 @@ function readbackText(e, lang) {
 /* ---------------------------------------------------------------- voice on the card */
 
 /** Say something, then listen for the answer. Returns text, "" or null (stop). */
-async function speakThenListen(prompt, id, listenHint) {
+async function speakThenListen(prompt, id, listenHint, pauseMs = PAUSE.entry) {
   setPill("🔊 " + prompt);
   await speak(prompt, card.lang);
   if (!alive(id)) return null;
   setPill(listenHint || "Listening…", true);
   try {
-    const answer = await listen((t) => { if (alive(id)) setPill("🎙 " + t, true); });
+    const answer = await listen((t) => { if (alive(id)) setPill("🎙 " + t, true); }, pauseMs);
     if (!alive(id)) return null;
     return answer;
   } catch (err) {
@@ -664,7 +680,7 @@ async function runVoiceConfirm(id) {
   // 1. Ask for anything missing, one field at a time.
   for (const field of computeMissing(readForm())) {
     if (!T.ask[field]) break;
-    const answer = await speakThenListen(T.ask[field][card.lang], id);
+    const answer = await speakThenListen(T.ask[field][card.lang], id, "Listening…", PAUSE.field);
     if (!alive(id) || answer === null) return;
     if (!answer || yesNo(answer) === "no") continue;
     await fillFieldFromSpeech(field, answer);
@@ -682,7 +698,8 @@ async function confirmByVoice(id) {
   const prompt = readbackText(readForm(), card.lang) + " " + T.savePrompt[card.lang];
   for (let attempt = 0; attempt < 2; attempt++) {
     const answer = await speakThenListen(
-      attempt === 0 ? prompt : T.savePrompt[card.lang], id, "Listening… say haan (yes) or nahi (no)");
+      attempt === 0 ? prompt : T.savePrompt[card.lang], id, "Listening… say haan (yes) or nahi (no)",
+      PAUSE.yesno);
     if (!alive(id) || answer === null) return;
     const said = yesNo(answer);
     if (said === "yes") return saveCard();
