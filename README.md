@@ -4,6 +4,8 @@
 
 Built for the Scaler x Wispr Flow **"India Runs on Voice"** hackathon (theme: Livelihoods and small business).
 
+**Live demo:** https://65-2-57-111.sslip.io (open in Chrome; it runs in no-key mode with sample data).
+
 ## The problem
 
 On most small and mid-size building sites, the munshi keeps the day's money in a pocket diary: advances to workers, cement and sand bought on credit, tractor hire, chai, cash received from the owner. Entries are written late, from memory, in mixed languages, and the owner only sees a total at the end of the week, if at all. Typing into an accounting app on a phone, in the sun, with dusty hands, does not happen.
