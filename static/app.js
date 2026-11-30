@@ -50,7 +50,10 @@ const MIC_ERRORS = {
 /* ================================================================ small helpers */
 
 const $ = (id) => document.getElementById(id);
-const rupees = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+const rupees = (n) => {
+  const v = Number(n || 0);
+  return (v < 0 ? "−₹" : "₹") + Math.abs(v).toLocaleString("en-IN");
+};
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
 
 function speechLang() {
@@ -186,6 +189,7 @@ function renderToday(data) {
   $("today-date").textContent = formatDate(data.date);
   $("tile-spent").textContent = rupees(data.spent_today);
   $("tile-cash").textContent = rupees(data.cash_in_hand);
+  $("tile-cash").classList.toggle("negative", data.cash_in_hand < 0);
   $("tile-workers").textContent = String(data.attendance.total);
   $("tile-workers-sub").textContent = data.attendance.by_trade
     .map((t) => `${t.count} ${t.trade}`)

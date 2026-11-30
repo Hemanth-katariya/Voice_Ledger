@@ -414,3 +414,4 @@ body.sheet-open { overflow: hidden; }
 .confirm-q { margin: 0; font-size: 22px; font-weight: 800; color: var(--red); }
 .confirm-what { margin: 0; font-size: 19px; font-weight: 700; }
 .confirm-note { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+.tile-value.negative { color: var(--red); }

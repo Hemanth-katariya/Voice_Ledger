@@ -1,12 +1,13 @@
 """Voice Ledger: FastAPI app serving the API and the static front end."""
 
 import datetime
+import hashlib
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -47,9 +48,19 @@ async def no_stale_pages(request, call_next):
     return response
 
 
-@app.get("/", include_in_schema=False)
+def _versioned(name: str) -> str:
+    """'/static/app.js?v=<content hash>': a new URL whenever the file changes, so no
+    browser can keep running an old copy after an update."""
+    digest = hashlib.sha1((STATIC_DIR / name).read_bytes()).hexdigest()[:10]
+    return f"/static/{name}?v={digest}"
+
+
+@app.get("/", include_in_schema=False, response_class=HTMLResponse)
 def home():
-    return FileResponse(STATIC_DIR / "index.html")
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for name in ("app.js", "style.css"):
+        page = page.replace(f'"/static/{name}"', f'"{_versioned(name)}"')
+    return HTMLResponse(page)
 
 
 @app.get("/api/status")
