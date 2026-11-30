@@ -33,6 +33,20 @@ app = FastAPI(title="Voice Ledger", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """Make browsers check for a newer page and script on every load, so an update
+    is never hidden behind an old cached app.js. Unchanged files still come back as
+    a quick 304, so this costs almost nothing."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    elif path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/", include_in_schema=False)
 def home():
     return FileResponse(STATIC_DIR / "index.html")
