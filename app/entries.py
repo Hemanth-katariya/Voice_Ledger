@@ -6,6 +6,7 @@ It is used for saves now, and for AI parser output later.
 
 import json
 import sqlite3
+from datetime import datetime, timedelta
 
 from . import db
 from .names import clean_name, match_name
@@ -291,3 +292,53 @@ def fetch_attendance(conn: sqlite3.Connection, row_id: int) -> dict | None:
         "SELECT id, site, date, trade, count, spoken_text FROM attendance WHERE id = ?", (row_id,)
     ).fetchone()
     return {"kind": "attendance", "type": "attendance", "created_at": None, **dict(row)} if row else None
+
+
+# ---------------------------------------------------------------- warnings before saving
+
+LARGE_AMOUNT = 50_000
+DUPLICATE_SECONDS = 60
+TYPE_WORDS = {"advance": "advance", "material": "material purchase", "expense": "expense",
+              "cash_in": "cash received"}
+
+
+def _rupees(n: int) -> str:
+    from .answers import inr
+    return "₹" + inr(n)
+
+
+def save_warnings(conn: sqlite3.Connection, entry: dict) -> list[dict]:
+    """Things to double-check before saving a new entry. Empty list = fine to save."""
+    if entry["type"] == "attendance":
+        return []
+    warnings = []
+    amount = entry["amount"]
+    if amount > LARGE_AMOUNT:
+        warnings.append({
+            "code": "large_amount",
+            "message": f"{_rupees(amount)} is a large amount. Please check it is right.",
+        })
+
+    # Same type, person (or shop) and amount saved in the last minute: probably said twice.
+    person = match_name(entry["person"], load_people(conn, "workers")) if entry["person"] else None
+    vendor = match_name(entry["vendor"], load_people(conn, "vendors")) if entry["vendor"] else None
+    if (entry["person"] and not person) or (entry["vendor"] and not vendor):
+        return warnings                       # a brand-new name cannot be a repeat
+    since = (db.now_ist() - timedelta(seconds=DUPLICATE_SECONDS)).isoformat(timespec="seconds")
+    row = conn.execute(
+        """
+        SELECT created_at FROM entries
+        WHERE type = ? AND amount = ? AND person_id IS ? AND vendor_id IS ? AND created_at >= ?
+        ORDER BY created_at DESC LIMIT 1
+        """,
+        (entry["type"], amount, person["id"] if person else None, vendor["id"] if vendor else None, since),
+    ).fetchone()
+    if row:
+        ago = max(1, int((db.now_ist() - datetime.fromisoformat(row["created_at"])).total_seconds()))
+        who = f" for {person['name']}" if person else f" from {vendor['name']}" if vendor else ""
+        warnings.append({
+            "code": "duplicate",
+            "message": f"The same {TYPE_WORDS[entry['type']]} of {_rupees(amount)}{who} "
+                       f"was saved {ago} seconds ago. Is this a new one?",
+        })
+    return warnings

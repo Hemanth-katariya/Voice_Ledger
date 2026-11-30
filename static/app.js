@@ -94,8 +94,14 @@ async function api(method, url, body) {
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
   if (!res.ok) {
-    const detail = data && typeof data.detail === "string" ? data.detail : `Something went wrong (${res.status}).`;
-    throw new Error(detail);
+    const d = data && data.detail;
+    const message = typeof d === "string" ? d
+      : d && typeof d.message === "string" ? d.message
+      : `Something went wrong (${res.status}). Please try again.`;
+    const err = new Error(message);
+    err.status = res.status;
+    if (d && Array.isArray(d.warnings)) err.warnings = d.warnings;   // 409: check before saving
+    throw err;
   }
   return data;
 }
@@ -634,7 +640,7 @@ const voiceFlowOn = () => Boolean(voiceAvailable() && synth && readBackOn());
 /* ================================================================ confirm card */
 
 // mode "new": a fresh entry from voice or typing. mode "edit": an existing row from Home or Ledger.
-const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null, voice: false, queue: [] };
+const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null, voice: false, queue: [], confirmed: false };
 
 const form = () => $("card-form");
 const currentType = () => $("f-type").value;
@@ -767,11 +773,12 @@ function setPill(text, listening = false) {
   $("card-voice-text").textContent = text || "";
 }
 
-const saveLabel = () => (card.mode === "edit" ? "Save changes" : "Save");
+const saveLabel = () => (card.mode === "edit" ? "Save changes" : card.confirmed ? "Save anyway" : "Save");
 
 function setCardMode(mode, target = null) {
   card.mode = mode;
   card.target = target;
+  clearWarnings();
   const edit = mode === "edit";
   const editingAttendance = edit && target.kind === "attendance";
   $("card-title").textContent = edit ? "Edit entry" : "Check and save";
@@ -1051,10 +1058,17 @@ async function saveCard() {
     if (editing) {
       await saveEdit(entry);
     } else {
-      await api("POST", "/api/entries", { ...entry, spoken_text: card.heard, language: card.lang });
+      await api("POST", "/api/entries", {
+        ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed,
+      });
     }
   } catch (err) {
     setPill("");
+    if (err.warnings) {
+      showWarnings(err.warnings);
+      if (card.voice && voiceFlowOn()) confirmWarningByVoice(newFlow(), err.warnings, entry);
+      return;
+    }
     showCardError(err.message);
     return;
   } finally {
@@ -1077,6 +1091,46 @@ async function saveCard() {
     return;
   }
   refreshAfterChange();
+}
+
+/* ---------------------------------------------------------------- save warnings */
+
+const T_WARN = {
+  large_amount: { hi: "Yeh bada amount hai, {amt} rupaye.", en: "That is a large amount, {amt} rupees.",
+                  te: "ఇది పెద్ద మొత్తం, {amt} రూపాయలు." },
+  duplicate: { hi: "Yahi entry abhi save hui thi.", en: "The same entry was just saved.",
+               te: "ఇదే ఎంట్రీ ఇప్పుడే సేవ్ అయింది." },
+  again: { hi: "Phir bhi save karoon?", en: "Save anyway?", te: "అయినా సేవ్ చేయనా?" },
+};
+
+/** Large amount or a repeat: show why, and turn Save into "Save anyway". */
+function showWarnings(warnings) {
+  const box = $("card-warn");
+  box.replaceChildren(...warnings.map((w) => el("p", null, "⚠ " + w.message)));
+  box.hidden = false;
+  card.confirmed = true;
+  $("btn-save").textContent = saveLabel();
+  box.scrollIntoView({ block: "nearest" });
+}
+
+function clearWarnings() {
+  card.confirmed = false;
+  $("card-warn").hidden = true;
+  if (!card.saving) $("btn-save").textContent = saveLabel();
+}
+
+async function confirmWarningByVoice(id, warnings, entry) {
+  const lang = card.lang;
+  const said = warnings
+    .map((w) => ((T_WARN[w.code] || {})[lang] || "").replace("{amt}", entry.amount))
+    .join(" ");
+  const answer = await speakThenListen(`${said} ${T_WARN.again[lang]}`, id,
+    "Listening… say haan (yes) or nahi (no)", PAUSE.yesno);
+  if (!alive(id) || answer === null) return;
+  const reply = yesNo(answer);
+  if (reply === "yes") return saveCard();
+  if (reply === "cancel") return closeCard();
+  setPill(reply === "no" ? "Not saved. Fix the boxes, or tap Save anyway." : "Tap Save anyway, or fix the boxes.");
 }
 
 /** After saving one entry of a multi-entry sentence, show the next one. */
@@ -1399,7 +1453,11 @@ function init() {
   $("type-form").addEventListener("submit", onTypeSubmit);
 
   $("f-type").addEventListener("change", () => { applyTypeVisibility(); refreshMissing(); });
-  form().addEventListener("input", () => { showCardError(""); refreshMissing(); });
+  form().addEventListener("input", () => {
+    showCardError("");
+    if (card.confirmed) clearWarnings();   // changed something: check again on Save
+    refreshMissing();
+  });
   form().addEventListener("submit", (ev) => { ev.preventDefault(); saveCard(); });
   // Touching the card by hand stops the voice conversation.
   form().addEventListener("focusin", () => { newFlow(); setPill(""); });

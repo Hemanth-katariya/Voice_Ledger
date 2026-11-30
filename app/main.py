@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from . import ai, answers, config, db, reports, summary
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
-    list_entries, load_people, save_entry, update_entry,
+    list_entries, load_people, save_entry, save_warnings, update_entry,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -220,17 +220,24 @@ class EntryIn(BaseModel):
     spoken_text: str | None = None
     language: str | None = None
     date: str | None = None
+    confirm: bool = False   # true = the user saw the warnings and chose "Save anyway"
 
 
 @app.post("/api/entries", status_code=201)
 def create_entry(body: EntryIn):
     data = body.model_dump()
     day = _check_date(data.pop("date"))
+    confirmed = data.pop("confirm")
     try:
         entry = clean_entry(data)
     except EntryError as err:
         raise HTTPException(status_code=422, detail=str(err))
     with db.get_conn() as conn:
+        warnings = [] if confirmed else save_warnings(conn, entry)
+        if warnings:
+            # 409: not saved yet. The app shows these and offers "Save anyway".
+            raise HTTPException(status_code=409, detail={
+                "message": " ".join(w["message"] for w in warnings), "warnings": warnings})
         return save_entry(conn, entry, day)
 
 
