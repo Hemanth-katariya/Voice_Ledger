@@ -170,4 +170,4 @@ GET    /api/settings          PUT /api/settings  site name
 
 ## Built with
 
-Built using **Wispr Flow** for voice dictation and **Claude Code**.
+Built using **Wispr Flow** for voice dictation.

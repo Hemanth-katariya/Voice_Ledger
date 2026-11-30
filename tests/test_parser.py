@@ -36,7 +36,7 @@ def question(test, text, **kw):
 
 
 class TestBriefSentences(unittest.TestCase):
-    """The test table from CLAUDE.md. These must always pass."""
+    """The test table from the build brief. These must always pass."""
 
     def test_advance_roman(self):
         e = one_entry(self, "Ramesh ko 500 advance diya")
