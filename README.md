@@ -74,6 +74,22 @@ The status line at the bottom of the home screen shows the current mode, for exa
 
 If an AI call fails, times out (8 seconds) or returns bad JSON, the app moves to the next option and shows a short note, for example *"Sarvam AI is busy (rate limit). Used basic rules."* It never crashes. If Sarvam speech fails, the app switches to Chrome's voice for the rest of the visit. Whatever an AI returns goes through the same checks as the rules: valid types, amount limits, names matched to saved workers and shops, and amounts thrown away if no number was actually spoken.
 
+### Environment variables and API keys
+
+All are optional. With none set, the app runs in no-key mode. They are listed with placeholder values in [`.env.example`](.env.example).
+
+| Variable | What it is for | Default if not set |
+|---|---|---|
+| `SARVAM_API_KEY` | Sarvam AI key: speech to text (`saaras:v4`) and understanding (`sarvam-105b`) | not set: Chrome speech + rules |
+| `GEMINI_API_KEY` | Google AI Studio key: Gemini, used if Sarvam understanding fails | not set: rules |
+| `SITE_NAME` | Site name shown on the home screen (can also be changed in Settings) | `Demo Site` |
+| `DB_PATH` | SQLite file location (only change it when running outside Docker) | `/data/ledger.db` |
+| `SARVAM_STT_MODEL` | Sarvam speech model, in case it is renamed | `saaras:v4` |
+| `SARVAM_CHAT_MODEL` | Sarvam chat model | `sarvam-105b` |
+| `GEMINI_MODEL` | Gemini model | `gemini-3.5-flash-lite` |
+
+A key left as its `.env.example` placeholder (`your-...-here`) counts as not set.
+
 ### Adding keys
 
 1. Copy the example file: `cp .env.example .env`
