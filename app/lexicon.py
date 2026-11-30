@@ -236,7 +236,9 @@ TOPIC_SPEND_WORDS = ["kharcha", "kharch", "kharche", "spent", "spend", "spending
                      "expense", "expenses", "खर्च", "खर्चा", "खर्चे", "ఖర్చు"]
 TOPIC_CASH_WORDS = ["cash", "paise", "paisa", "bacha", "bache", "bachi", "balance",
                     "haath", "hand", "galla", "कैश", "पैसे", "पैसा", "बचा", "बचे", "बची",
-                    "हाथ", "गल्ला", "నగదు", "డబ్బు", "డబ్బులు", "మిగిలింది"]
+                    "हाथ", "गल्ला", "నగదు", "డబ్బు", "డబ్బులు", "మిగిలింది", "క్యాష్", "కాష్"]
+# In a question, these mean "yesterday" ("kal kitna kharcha hua")
+YESTERDAY_WORDS = ["kal", "kel", "yesterday", "कल", "నిన్న", "ninna", "ninnati"]
 
 # ---------------------------------------------------------------- names
 
@@ -266,6 +268,11 @@ STOPWORDS = [
 ]
 
 # Roman words that suggest the sentence is Hindi rather than English
+# Common English words: a Roman sentence with these and no Hindi words is English,
+# whatever the speech language setting says ("how much cash is left").
+ENGLISH_HINT_WORDS = ["how", "much", "many", "what", "is", "are", "was", "the", "did", "does",
+                      "we", "our", "you", "left", "today", "yesterday", "given", "gave", "give",
+                      "paid", "bought", "spent", "spend", "owe", "came", "for", "to", "from", "of"]
 HINDI_ROMAN_HINTS = ["ko", "se", "diya", "diye", "mein", "ka", "ki", "ke", "hai", "aaj",
                      "kitna", "kitne", "mila", "mile", "aur", "hua", "aaye", "rupaye",
                      "udhaar", "baaki", "bhada", "wala", "kharcha", "paise"]
@@ -323,6 +330,7 @@ TOPIC_DUE = _set(TOPIC_DUE_WORDS)
 TOPIC_ATTENDANCE = _set(TOPIC_ATTENDANCE_WORDS, ATTENDANCE_WORDS) | frozenset(TRADE_OF)
 TOPIC_SPEND = _set(TOPIC_SPEND_WORDS)
 TOPIC_CASH = _set(TOPIC_CASH_WORDS)
+YESTERDAY = _set(YESTERDAY_WORDS)
 
 KO = _set(PARTICLE_KO)
 KO_TE_ROMAN = _set(PARTICLE_KO_TE_ROMAN)
@@ -334,6 +342,7 @@ EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 STOP = _set(STOPWORDS)
 HINDI_HINTS = _set(HINDI_ROMAN_HINTS)
+ENGLISH_HINTS = _set(ENGLISH_HINT_WORDS)
 
 # Item and expense words that may appear inside a shop name ("Sri Sai Sand Supply")
 NAME_SAFE_KEYWORDS = frozenset(ITEM_OF) | frozenset(EXPENSE_OF) | frozenset(VEHICLE_OF)

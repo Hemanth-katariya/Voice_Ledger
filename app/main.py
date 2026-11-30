@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, config, db
+from . import ai, answers, config, db, reports
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
     list_entries, load_people, save_entry, update_entry,
@@ -19,9 +19,6 @@ from .entries import (
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-SPENDING_TYPES = ("advance", "material", "expense")
-
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -112,35 +109,9 @@ def today(date: str | None = Query(default=None)):
             )
         ]
 
-        by_category = {t: 0 for t in SPENDING_TYPES}
-        for r in conn.execute(
-            "SELECT type, SUM(amount) AS total FROM entries "
-            "WHERE date = ? AND type != 'cash_in' GROUP BY type",
-            (day,),
-        ):
-            by_category[r["type"]] = r["total"]
-
-        # Cash in hand up to and including this day:
-        # all cash received minus everything else that was paid in cash.
-        cash_in_hand = conn.execute(
-            """
-            SELECT COALESCE(SUM(CASE
-                       WHEN type = 'cash_in' THEN amount
-                       WHEN payment = 'cash' THEN -amount
-                       ELSE 0 END), 0)
-            FROM entries WHERE date <= ?
-            """,
-            (day,),
-        ).fetchone()[0]
-
-        trades = [
-            {"trade": r["trade"], "count": r["count"]}
-            for r in conn.execute(
-                "SELECT trade, SUM(count) AS count FROM attendance "
-                "WHERE date = ? GROUP BY trade ORDER BY count DESC",
-                (day,),
-            )
-        ]
+        by_category = reports.spend_by_type(conn, day)
+        cash_in_hand = reports.cash_in_hand(conn, day)
+        trades = reports.attendance_by_trade(conn, day)
 
     return {
         "date": day,
@@ -172,6 +143,39 @@ def parse_sentence(body: ParseIn):
         vendors = load_people(conn, "vendors")
     # Sarvam -> Gemini -> rules; with no keys this is the rule parser straight away.
     return ai.smart_parse(text, body.language, workers, vendors)
+
+
+class QuestionIn(BaseModel):
+    topic: str | None = None
+    name: str | None = None
+    day: str | None = None
+
+
+class AskIn(BaseModel):
+    text: str = ""
+    language: str | None = None
+    question: QuestionIn | None = None
+
+
+@app.post("/api/ask")
+def ask(body: AskIn):
+    """Answer a question. Send the parsed question from /api/parse, or just the text."""
+    text = body.text.strip()
+    with db.get_conn() as conn:
+        if body.question and body.question.topic:
+            question = body.question.model_dump()
+            lang = (body.language or "hi").split("-")[0].lower()
+        else:
+            if not text:
+                raise HTTPException(status_code=400, detail="Ask a question, for example: aaj kitna kharcha hua?")
+            parsed = ai.smart_parse(text[:500], body.language, load_people(conn, "workers"),
+                                    load_people(conn, "vendors"))
+            if parsed["kind"] != "question":
+                raise HTTPException(status_code=400,
+                                    detail="That sounds like an entry, not a question. Tap the mic to add it.")
+            question, lang = parsed["question"], parsed["language"]
+        result = answers.answer(conn, question, lang, db.today_str(), text)
+    return {**result, "language": lang if lang in answers.LANGS else "hi", "question": question}
 
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024   # about 30 s of speech is well under 1 MB

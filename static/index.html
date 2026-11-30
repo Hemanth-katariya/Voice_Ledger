@@ -44,12 +44,20 @@
       </button>
       <p id="mic-hint" class="mic-hint">Tap and speak</p>
       <p id="live-text" class="live-text" aria-live="polite" hidden></p>
+      <div id="answer" class="answer" role="region" aria-label="Answer" aria-live="polite" hidden>
+        <p class="answer-q"><span class="answer-label">You asked</span> <span id="answer-q"></span></p>
+        <p id="answer-text" class="answer-text"></p>
+        <div class="answer-actions">
+          <button type="button" id="answer-say" class="btn btn-light">🔊 Say again</button>
+          <button type="button" id="answer-close" class="btn btn-light">Close</button>
+        </div>
+      </div>
       <p id="no-voice" class="banner banner-info" hidden>Voice works in Chrome. You can type instead.</p>
 
       <form id="type-form" class="type-form" autocomplete="off">
         <label for="type-input" class="visually-hidden">Type an entry</label>
         <input id="type-input" type="text" enterkeyhint="go"
-               placeholder="Or type: Ramesh ko 500 advance diya">
+               placeholder="Or type an entry or a question">
         <button type="submit" class="btn btn-dark">Go</button>
       </form>
     </section>

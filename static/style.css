@@ -415,3 +415,17 @@ body.sheet-open { overflow: hidden; }
 .confirm-what { margin: 0; font-size: 19px; font-weight: 700; }
 .confirm-note { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 .tile-value.negative { color: var(--red); }
+
+/* ---------------------------------------------------------------- answers */
+.answer {
+  width: 100%;
+  background: var(--card);
+  border: 3px solid var(--brand);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.answer-q { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
+.answer-label { font-weight: 800; color: var(--brand); }
+.answer-text { margin: 0; font-size: 23px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.answer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -25,11 +25,6 @@ const T = {
     person: { hi: "Kisko diya?", en: "Who was it given to?", te: "ఎవరికి ఇచ్చారు?" },
     vendor: { hi: "Kis dukaan se?", en: "From which shop?", te: "ఏ షాప్ నుండి?" },
   },
-  questionSoon: {
-    hi: "Sawaal ka jawab jaldi aayega. Abhi entry boliye.",
-    en: "Answering questions is coming soon. Please say an entry.",
-    te: "ప్రశ్నలకు జవాబులు త్వరలో వస్తాయి. ఇప్పుడు ఎంట్రీ చెప్పండి.",
-  },
 };
 
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
@@ -501,6 +496,37 @@ function yesNo(text) {
   return null;
 }
 
+/* ================================================================ answers to questions */
+
+const lastAnswer = { text: "", lang: "hi" };
+
+async function answerQuestion(result, heard, { voice, id }) {
+  setMicState("busy");
+  let a;
+  try {
+    a = await api("POST", "/api/ask", { text: heard, language: result.language, question: result.question });
+  } catch (err) {
+    setMicState("idle");
+    toast(err.message, 4000);
+    return;
+  }
+  setMicState("idle");
+  if (!alive(id)) return;
+  showLive("");
+  $("type-input").value = "";
+  lastAnswer.text = a.answer_text;
+  lastAnswer.lang = a.language;
+  $("answer-q").textContent = heard;
+  $("answer-text").textContent = a.answer_text;
+  $("answer").hidden = false;
+  $("answer").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (voice) speak(a.answer_text, a.language);   // typed questions: tap "Say again" to hear it
+}
+
+function hideAnswer() {
+  $("answer").hidden = true;
+}
+
 /* ================================================================ mic + typing on home */
 
 let homeListening = false;
@@ -532,6 +558,7 @@ async function onMicTap() {
     return;
   }
   const id = newFlow();
+  hideAnswer();
   homeListening = true;
   setMicState("listening");
   showLive("Listening…");
@@ -558,6 +585,7 @@ async function onTypeSubmit(ev) {
   const text = $("type-input").value.trim();
   if (!text) { $("type-input").focus(); return; }
   const id = newFlow();
+  hideAnswer();
   lastSpeechLang = null;
   await understand(text, { voice: false, id });
 }
@@ -581,9 +609,8 @@ async function understand(text, { voice, id, language }) {
 
   const lang = langCode(result.language);
   if (result.kind === "question") {
-    toast(T.questionSoon.en, 4000);
-    if (voice) speak(T.questionSoon[lang], lang);
-    return;
+    if (result.ai_note) toast(result.ai_note, 5000);
+    return answerQuestion(result, text, { voice, id });
   }
   if (!result.entries || !result.entries.length) {
     toast("Sorry, I did not understand. Try again or type it.", 4000);
@@ -1227,6 +1254,13 @@ function init() {
     showCardError("");
     fixByVoice(newFlow());
   });
+  $("answer-say").addEventListener("click", () => {
+    newFlow();
+    speak(lastAnswer.text, lastAnswer.lang).then(() => {
+      if (!readBackOn() || !synth) toast("Voice read-back is off or not available here.");
+    });
+  });
+  $("answer-close").addEventListener("click", () => { newFlow(); hideAnswer(); });
   $("btn-delete").addEventListener("click", showDeleteConfirm);
   $("btn-delete-no").addEventListener("click", () => { hideDeleteConfirm(); $("btn-delete").focus(); });
   $("btn-delete-yes").addEventListener("click", deleteTarget);

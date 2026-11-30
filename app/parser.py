@@ -100,6 +100,8 @@ def detect_language(text: str, tokens: list[Token], hint: str | None) -> str:
         return "hi"
     if any(t.key in L.HINDI_HINTS for t in tokens):
         return "hi"
+    if any(t.key in L.ENGLISH_HINTS for t in tokens):
+        return "en"
     if hint in ("hi", "te", "en"):
         return hint
     return "en"
@@ -336,18 +338,31 @@ def _is_question(text: str, tokens: list[Token], has_amount: bool) -> bool:
     return weak and not has_amount
 
 
+def _known_name_in(tokens: list[Token], records) -> str | None:
+    """Any saved name mentioned anywhere: "how much advance for Ramesh", "owe Balaji"."""
+    if not records:
+        return None
+    words = [t.raw for t in tokens if _is_name_token(t.key)]
+    for size in (3, 2, 1):                       # longest first: "Sri Sai Sand" before "Sai"
+        for i in range(len(words) - size + 1):
+            match = match_name(" ".join(words[i:i + size]), records)
+            if match:
+                return match["name"]
+    return None
+
+
 def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     name = None
     if _any(tokens, L.ADVANCE):
         topic = "worker_advance"
         name = _name_near(tokens, L.KO | L.KA, L.EN_PERSON)
         match = match_name(name, workers or [])
-        name = match["name"] if match else name
+        name = match["name"] if match else (name or _known_name_in(tokens, workers))
     elif _any(tokens, L.TOPIC_DUE):
         topic = "vendor_due"
         name = _name_near(tokens, L.KO | L.KA | L.SE, L.EN_PERSON | L.EN_VENDOR)
         match = match_name(name, vendors or [])
-        name = match["name"] if match else name
+        name = match["name"] if match else (name or _known_name_in(tokens, vendors))
     elif _any(tokens, L.TOPIC_ATTENDANCE):
         topic = "attendance_today"
     elif _any(tokens, L.TOPIC_SPEND):
@@ -355,8 +370,11 @@ def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     elif _any(tokens, L.TOPIC_CASH):
         topic = "cash_in_hand"
     else:
-        topic = "spend_today"
-    return {"topic": topic, "name": name}
+        topic = "help"                           # "kya haal hai": say what can be asked
+    question = {"topic": topic, "name": name}
+    if _any(tokens, L.YESTERDAY):
+        question["day"] = "yesterday"
+    return question
 
 
 # ---------------------------------------------------------------- entries

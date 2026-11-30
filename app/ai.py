@@ -16,6 +16,7 @@ import re
 import httpx
 
 from . import config
+from . import lexicon as L
 from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, TYPES, missing_fields
 from .names import clean_name, match_name
 from .parser import detect_language, find_numbers, parse, tokenize
@@ -26,7 +27,7 @@ SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text"
 SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
+QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today", "help")
 LANGS = ("hi", "te", "en")
 MAX_ENTRIES = 5
 LABELS = {"sarvam": "Sarvam AI", "gemini": "Gemini"}
@@ -65,7 +66,8 @@ Reply with ONE JSON object and nothing else, in exactly this shape:
       "note": short note or null
     }
   ],
-  "question": null or {"topic": "spend_today" | "cash_in_hand" | "worker_advance" | "vendor_due" | "attendance_today", "name": name or null}
+  "question": null or {"topic": "spend_today" | "cash_in_hand" | "worker_advance" | "vendor_due" | "attendance_today" | "help",
+                       "name": name or null, "day": "today" or "yesterday"}
 }
 
 Rules:
@@ -84,6 +86,7 @@ Rules:
 - A question asking for a total (kitna, kitne, how much, ఎంత) is kind "question" with entries []:
   today's spending = spend_today, cash left = cash_in_hand, a worker's total advance = worker_advance,
   money owed to a shop = vendor_due, workers present today = attendance_today.
+  "kal" / "कल" / "yesterday" / "నిన్న" in a question means day "yesterday". Any other question = "help".
 """
 
 
@@ -304,7 +307,10 @@ def to_result(data: dict, text: str, language: str | None, workers, vendors, sou
             name = _known(name, vendors)
         else:
             name = None
-        return {**base, "kind": "question", "question": {"topic": topic, "name": name}}
+        question = {"topic": topic, "name": name}
+        if q.get("day") == "yesterday" or any(t.key in L.YESTERDAY for t in tokens):
+            question["day"] = "yesterday"
+        return {**base, "kind": "question", "question": question}
 
     raw_entries = data.get("entries")
     if not isinstance(raw_entries, list):
