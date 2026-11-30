@@ -174,3 +174,120 @@ def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -
          entry["language"]),
     ).lastrowid
     return fetch_entry(conn, entry_id)
+
+
+def update_entry(conn: sqlite3.Connection, entry_id: int, entry: dict, date: str) -> dict | None:
+    """Overwrite an existing money entry with a cleaned entry. Keeps spoken_text and created_at."""
+    if entry["type"] == "attendance":
+        raise EntryError("A money entry cannot be turned into attendance. Delete it and add attendance instead.")
+    if not conn.execute("SELECT 1 FROM entries WHERE id = ?", (entry_id,)).fetchone():
+        return None
+    person_id = _find_or_create(conn, "workers", entry["person"]) if entry["person"] else None
+    vendor_id = _find_or_create(conn, "vendors", entry["vendor"]) if entry["vendor"] else None
+    conn.execute(
+        """
+        UPDATE entries SET date = ?, type = ?, amount = ?, person_id = ?, vendor_id = ?,
+               item = ?, quantity = ?, unit = ?, category = ?, payment = ?, note = ?
+        WHERE id = ?
+        """,
+        (date, entry["type"], entry["amount"], person_id, vendor_id, entry["item"],
+         entry["quantity"], entry["unit"], entry["category"], entry["payment"], entry["note"],
+         entry_id),
+    )
+    return fetch_entry(conn, entry_id)
+
+
+# ---------------------------------------------------------------- listing
+
+LIST_LIMIT = 500
+
+
+def _like(q: str) -> str:
+    escaped = q.lower().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
+
+
+def _matching_ids(conn: sqlite3.Connection, table: str, q: str) -> list[int]:
+    """People whose name or alias sounds like the search, e.g. 'रमेश' finds Ramesh."""
+    match = match_name(q, load_people(conn, table))
+    return [match["id"]] if match else []
+
+
+def _date_filter(column: str, date: str | None, date_from: str | None, date_to: str | None):
+    where, args = [], []
+    if date:
+        where.append(f"{column} = ?")
+        args.append(date)
+    if date_from:
+        where.append(f"{column} >= ?")
+        args.append(date_from)
+    if date_to:
+        where.append(f"{column} <= ?")
+        args.append(date_to)
+    return where, args
+
+
+def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to=None,
+                 entry_type=None, q=None) -> list[dict]:
+    """Money entries and attendance rows, newest first. Each row has kind 'entry' or 'attendance'."""
+    q = (q or "").strip()
+    rows: list[dict] = []
+
+    if entry_type != "attendance":
+        where, args = _date_filter("e.date", date, date_from, date_to)
+        if entry_type:
+            where.append("e.type = ?")
+            args.append(entry_type)
+        if q:
+            like = _like(q)
+            parts = [f"LOWER(COALESCE({c}, '')) LIKE ? ESCAPE '!'"
+                     for c in ("w.name", "v.name", "e.item", "e.category", "e.note", "e.spoken_text")]
+            args.extend([like] * len(parts))
+            for column, table in (("e.person_id", "workers"), ("e.vendor_id", "vendors")):
+                ids = _matching_ids(conn, table, q)
+                if ids:
+                    parts.append(f"{column} IN ({','.join('?' * len(ids))})")
+                    args.extend(ids)
+            where.append("(" + " OR ".join(parts) + ")")
+        sql = ENTRY_SELECT + (" WHERE " + " AND ".join(where) if where else "")
+        sql += " ORDER BY e.date DESC, e.created_at DESC, e.id DESC LIMIT ?"
+        rows += [{"kind": "entry", **dict(r)} for r in conn.execute(sql, (*args, LIST_LIMIT))]
+
+    if entry_type in (None, "attendance"):
+        where, args = _date_filter("date", date, date_from, date_to)
+        if q:
+            like = _like(q)
+            where.append("(LOWER(trade) LIKE ? ESCAPE '!' OR LOWER(spoken_text) LIKE ? ESCAPE '!')")
+            args.extend([like, like])
+        sql = "SELECT id, site, date, trade, count, spoken_text FROM attendance"
+        sql += (" WHERE " + " AND ".join(where) if where else "")
+        sql += " ORDER BY date DESC, id DESC LIMIT ?"
+        rows += [
+            {"kind": "attendance", "type": "attendance", "created_at": None, **dict(r)}
+            for r in conn.execute(sql, (*args, LIST_LIMIT))
+        ]
+
+    # Newest day first; within a day, timed entries newest first, attendance after them.
+    rows.sort(key=lambda r: (r["date"], r["created_at"] or "", r["id"]), reverse=True)
+    return rows[:LIST_LIMIT]
+
+
+# ---------------------------------------------------------------- attendance rows
+
+def clean_attendance_row(data: dict) -> dict:
+    trade = _text(data.get("trade"), 40)
+    count = _number(data.get("count"))
+    if not trade:
+        raise EntryError("Which trade? For example mason or helper.")
+    if count is None or count <= 0:
+        raise EntryError("How many people came? Enter a number above 0.")
+    if count > 10_000:
+        raise EntryError("That count looks too big. Please check it.")
+    return {"trade": trade.lower(), "count": int(round(count))}
+
+
+def fetch_attendance(conn: sqlite3.Connection, row_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT id, site, date, trade, count, spoken_text FROM attendance WHERE id = ?", (row_id,)
+    ).fetchone()
+    return {"kind": "attendance", "type": "attendance", "created_at": None, **dict(row)} if row else None

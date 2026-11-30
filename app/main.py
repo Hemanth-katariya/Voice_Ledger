@@ -1,16 +1,20 @@
 """Voice Ledger: FastAPI app serving the API and the static front end."""
 
+import datetime
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, db
-from .entries import ENTRY_SELECT, EntryError, clean_entry, load_people, save_entry
+from .entries import (
+    ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
+    list_entries, load_people, save_entry, update_entry,
+)
 from .parser import parse
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -60,9 +64,17 @@ def status():
 def _check_date(date: str | None) -> str:
     if not date:
         return db.today_str()
-    if not DATE_RE.match(date):
+    try:
+        if not DATE_RE.match(date):
+            raise ValueError
+        datetime.date.fromisoformat(date)
+    except ValueError:
         raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
     return date
+
+
+def _optional_date(date: str | None) -> str | None:
+    return _check_date(date) if date else None
 
 
 @app.get("/api/today")
@@ -169,3 +181,80 @@ def create_entry(body: EntryIn):
         raise HTTPException(status_code=422, detail=str(err))
     with db.get_conn() as conn:
         return save_entry(conn, entry, day)
+
+
+@app.get("/api/entries")
+def get_entries(
+    date: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    type: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=80),
+):
+    """All entries (and attendance rows), newest first. Filter by date, date range, type and name."""
+    if type and type not in TYPES:
+        raise HTTPException(status_code=400, detail="Unknown type.")
+    with db.get_conn() as conn:
+        return list_entries(
+            conn, date=_optional_date(date), date_from=_optional_date(date_from),
+            date_to=_optional_date(date_to), entry_type=type or None, q=q,
+        )
+
+
+@app.put("/api/entries/{entry_id}")
+def edit_entry(entry_id: int, body: EntryIn):
+    data = body.model_dump()
+    new_date = data.pop("date")
+    try:
+        entry = clean_entry(data)
+    except EntryError as err:
+        raise HTTPException(status_code=422, detail=str(err))
+    with db.get_conn() as conn:
+        old = conn.execute("SELECT date FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        if not old:
+            raise HTTPException(status_code=404, detail="That entry was not found. It may have been deleted.")
+        day = _check_date(new_date) if new_date else old["date"]
+        try:
+            return update_entry(conn, entry_id, entry, day)
+        except EntryError as err:
+            raise HTTPException(status_code=422, detail=str(err))
+
+
+@app.delete("/api/entries/{entry_id}", status_code=204)
+def delete_entry(entry_id: int):
+    with db.get_conn() as conn:
+        if conn.execute("DELETE FROM entries WHERE id = ?", (entry_id,)).rowcount == 0:
+            raise HTTPException(status_code=404, detail="That entry was not found. It may have been deleted.")
+    return Response(status_code=204)
+
+
+class AttendanceIn(BaseModel):
+    trade: str | None = None
+    count: float | str | None = None
+    date: str | None = None
+
+
+@app.put("/api/attendance/{row_id}")
+def edit_attendance(row_id: int, body: AttendanceIn):
+    try:
+        row = clean_attendance_row(body.model_dump())
+    except EntryError as err:
+        raise HTTPException(status_code=422, detail=str(err))
+    with db.get_conn() as conn:
+        old = fetch_attendance(conn, row_id)
+        if not old:
+            raise HTTPException(status_code=404, detail="That attendance record was not found.")
+        day = _check_date(body.date) if body.date else old["date"]
+        conn.execute(
+            "UPDATE attendance SET date = ?, trade = ?, count = ? WHERE id = ?",
+            (day, row["trade"], row["count"], row_id),
+        )
+        return fetch_attendance(conn, row_id)
+
+
+@app.delete("/api/attendance/{row_id}", status_code=204)
+def delete_attendance(row_id: int):
+    with db.get_conn() as conn:
+        if conn.execute("DELETE FROM attendance WHERE id = ?", (row_id,)).rowcount == 0:
+            raise HTTPException(status_code=404, detail="That attendance record was not found.")
+    return Response(status_code=204)

@@ -326,3 +326,91 @@ body.sheet-open { overflow: hidden; }
 
 .card-actions { display: flex; flex-direction: column; gap: 10px; }
 .card-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------------------------------------------------------------- views */
+.view { display: flex; flex-direction: column; gap: 18px; flex: 1; }
+
+/* Entries are buttons: tap to edit. */
+.entry-list > li { list-style: none; }
+.entry-btn { width: 100%; text-align: left; font: inherit; color: inherit; }
+.entry-btn:active { background: #efeadf; }
+.entry-btn:focus-visible { outline: 4px solid #1f4fbf; outline-offset: 2px; }
+.entry-title, .entry-meta { display: block; }
+
+/* ---------------------------------------------------------------- ledger */
+.top-row { display: flex; align-items: center; gap: 14px; }
+.back-btn {
+  flex: none;
+  width: 56px; height: 56px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 30px; font-weight: 800;
+  text-decoration: none;
+}
+.back-btn:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
+
+.filters { display: flex; flex-direction: column; gap: 12px; }
+.filters input[type="search"], .filters input[type="date"], .filters select {
+  min-height: 56px;
+  font: inherit; font-size: 19px; font-weight: 600;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  width: 100%;
+}
+.date-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.date-row:has(input:not([hidden])) { grid-template-columns: 1fr 1fr; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--card);
+  font-weight: 700;
+  font-size: 17px;
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.chip:focus-visible { outline: 4px solid #1f4fbf; outline-offset: 2px; }
+
+.ledger-summary {
+  margin: 0;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-weight: 700;
+}
+.ledger-summary:empty { display: none; }
+.ledger-list { display: flex; flex-direction: column; gap: 16px; }
+.day-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 0 0 8px; font-size: 20px;
+}
+.day-head .day-total { font-size: 17px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+.entry-amount.count { color: var(--brand); }
+
+/* ---------------------------------------------------------------- edit + delete */
+.field input[type="date"] {
+  min-height: 56px; font: inherit; font-size: 20px; font-weight: 600;
+  padding: 0 12px; border: 2px solid var(--ink); border-radius: 12px;
+  background: var(--card); color: var(--ink); width: 100%;
+}
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-danger-light { background: var(--card); border-color: var(--red); color: var(--red); }
+
+.confirm-box {
+  background: #fde7e5;
+  border: 3px solid var(--red);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.confirm-q { margin: 0; font-size: 22px; font-weight: 800; color: var(--red); }
+.confirm-what { margin: 0; font-size: 19px; font-weight: 700; }
+.confirm-note { margin: 0 0 4px; font-size: 17px; font-weight: 600; }

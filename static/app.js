@@ -4,7 +4,7 @@
 
 const LANGS = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
 const LANG_BCP = { hi: "hi-IN", te: "te-IN", en: "en-IN" };
-const ICONS = { advance: "🤝", material: "🧱", expense: "🧾", cash_in: "💰" };
+const ICONS = { advance: "🤝", material: "🧱", expense: "🧾", cash_in: "💰", attendance: "👷" };
 const CATEGORY_LABELS = { transport: "Transport", tools: "Tools", food: "Food", other: "Other" };
 const TRADES = ["mason", "helper", "beldar", "labour", "carpenter", "worker"];
 
@@ -141,31 +141,44 @@ function entryTitle(e) {
   }
 }
 
-function renderEntries(entries) {
-  const list = $("entry-list");
-  list.replaceChildren();
-  $("entries-empty").hidden = entries.length > 0;
+/** One tappable row. Works for money entries and attendance rows. Tap opens the edit card. */
+function entryRow(e) {
+  const li = el("li");
+  const btn = el("button", "entry entry-btn");
+  btn.type = "button";
+  btn.append(el("span", "entry-icon", ICONS[e.type] || "•"));
 
-  for (const e of entries) {
-    const li = el("li", "entry");
-    li.append(el("span", "entry-icon", ICONS[e.type] || "•"));
-
-    const main = el("div", "entry-main");
-    main.append(el("div", "entry-title", entryTitle(e)));
-    const meta = el("div", "entry-meta");
+  const main = el("span", "entry-main");
+  const meta = el("span", "entry-meta");
+  let amount;
+  if (e.type === "attendance") {
+    main.append(el("span", "entry-title", `Attendance · ${cap(e.trade)}`));
+    meta.append(document.createTextNode("Workers present"));
+    amount = el("span", "entry-amount count", `${e.count} ${e.count === 1 ? "person" : "people"}`);
+    btn.setAttribute("aria-label", `Attendance, ${e.count} ${e.trade}. Tap to edit.`);
+  } else {
+    main.append(el("span", "entry-title", entryTitle(e)));
     if (e.payment === "upi") meta.append(el("span", "badge badge-upi", "UPI"));
     if (e.payment === "credit") meta.append(el("span", "badge badge-credit", "Udhaar"));
     if (e.type === "expense" && e.category && e.item) {
       meta.append(document.createTextNode(`${CATEGORY_LABELS[e.category] || cap(e.category)} · `));
     }
     meta.append(document.createTextNode(formatTime(e.created_at)));
-    main.append(meta);
-    li.append(main);
-
     const isIn = e.type === "cash_in";
-    li.append(el("span", "entry-amount" + (isIn ? " in" : ""), (isIn ? "+" : "") + rupees(e.amount)));
-    list.append(li);
+    amount = el("span", "entry-amount" + (isIn ? " in" : ""), (isIn ? "+" : "") + rupees(e.amount));
+    btn.setAttribute("aria-label", `${entryTitle(e)}, ${rupees(e.amount)}. Tap to edit.`);
   }
+  main.append(meta);
+  btn.append(main, amount);
+  btn.addEventListener("click", () => openEdit(e));
+  li.append(btn);
+  return li;
+}
+
+function renderEntries(entries) {
+  const list = $("entry-list");
+  list.replaceChildren(...entries.map(entryRow));
+  $("entries-empty").hidden = entries.length > 0;
 }
 
 function renderToday(data) {
@@ -193,9 +206,12 @@ function renderStatus(status) {
   $("status-line").textContent = `Speech: ${speech} · Understanding: ${understanding}`;
 }
 
+let serverToday = null;   // YYYY-MM-DD in IST, from the server
+
 async function loadHome() {
   try {
     const [status, today] = await Promise.all([api("GET", "/api/status"), api("GET", "/api/today")]);
+    serverToday = status.today;
     $("load-error").hidden = true;
     renderStatus(status);
     renderToday(today);
@@ -434,7 +450,8 @@ const voiceFlowOn = () => Boolean(SR && synth && readBackOn());
 
 /* ================================================================ confirm card */
 
-const card = { heard: "", lang: "hi", note: null, saving: false };
+// mode "new": a fresh entry from voice or typing. mode "edit": an existing row from Home or Ledger.
+const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null };
 
 const form = () => $("card-form");
 const currentType = () => $("f-type").value;
@@ -567,16 +584,69 @@ function setPill(text, listening = false) {
   $("card-voice-text").textContent = text || "";
 }
 
-function openCard(entry, heard, lang) {
-  card.heard = heard;
-  card.lang = lang;
-  $("card-heard").textContent = heard;
+const saveLabel = () => (card.mode === "edit" ? "Save changes" : "Save");
+
+function setCardMode(mode, target = null) {
+  card.mode = mode;
+  card.target = target;
+  const edit = mode === "edit";
+  const editingAttendance = edit && target.kind === "attendance";
+  $("card-title").textContent = edit ? "Edit entry" : "Check and save";
+  $("card-heard-label").textContent = edit ? "Originally heard" : "Heard";
+  $("date-field").hidden = !edit;
+  $("btn-fix").hidden = edit;
+  $("btn-delete").hidden = !edit;
+  $("btn-save").textContent = saveLabel();
+  // An attendance row stays attendance; a money entry cannot become attendance.
+  $("f-type").disabled = editingAttendance;
+  $("f-type").querySelector('option[value="attendance"]').disabled = edit && !editingAttendance;
+  $("att-add").hidden = editingAttendance;
+  hideDeleteConfirm();
+}
+
+function showCard(heard) {
+  $("card-heard").textContent = heard || "—";
   showCardError("");
   setPill("");
-  fillForm(entry);
   $("card").hidden = false;
   document.body.classList.add("sheet-open");
   $("card").querySelector(".sheet-inner").scrollTop = 0;
+}
+
+function openCard(entry, heard, lang) {
+  card.heard = heard;
+  card.lang = lang;
+  setCardMode("new");
+  fillForm(entry);
+  showCard(heard);
+}
+
+function shortDate(iso) {
+  if (iso === serverToday) return "today";
+  if (serverToday && iso === addDays(serverToday, -1)) return "yesterday";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function describeRow(e) {
+  if (e.type === "attendance") return `Attendance · ${e.count} ${e.trade} · ${shortDate(e.date)}`;
+  return `${entryTitle(e)} · ${rupees(e.amount)} · ${shortDate(e.date)}`;
+}
+
+/** Open an existing entry or attendance row for editing. No voice here: it is all taps. */
+function openEdit(e) {
+  newFlow();
+  const isAttendance = e.type === "attendance";
+  card.heard = e.spoken_text || "";
+  card.lang = e.language || langCode();
+  setCardMode("edit", { kind: isAttendance ? "attendance" : "entry", id: e.id, summary: describeRow(e) });
+  fillForm(isAttendance ? { type: "attendance", attendance: [{ trade: e.trade, count: e.count }] } : e);
+  if (isAttendance) {
+    for (const b of $("att-rows").querySelectorAll(".remove")) b.hidden = true;  // use Delete instead
+  }
+  $("f-date").value = e.date;
+  if (serverToday) $("f-date").max = serverToday;
+  showCard(e.spoken_text || "(added without voice)");
 }
 
 function closeCard() {
@@ -585,6 +655,47 @@ function closeCard() {
   document.body.classList.remove("sheet-open");
   setPill("");
   showCardError("");
+  hideDeleteConfirm();
+}
+
+/* ---------------------------------------------------------------- delete (in-page confirm) */
+
+function showDeleteConfirm() {
+  if (card.mode !== "edit") return;
+  showCardError("");
+  $("delete-what").textContent = card.target.summary;
+  $("card-actions").hidden = true;
+  $("delete-confirm").hidden = false;
+  $("delete-confirm").scrollIntoView({ block: "nearest" });
+  $("btn-delete-no").focus();
+}
+
+function hideDeleteConfirm() {
+  $("delete-confirm").hidden = true;
+  $("card-actions").hidden = false;
+}
+
+async function deleteTarget() {
+  if (card.saving || card.mode !== "edit") return;
+  const { kind, id } = card.target;
+  const yes = $("btn-delete-yes");
+  card.saving = true;
+  yes.disabled = true;
+  yes.textContent = "Deleting…";
+  try {
+    await api("DELETE", kind === "attendance" ? `/api/attendance/${id}` : `/api/entries/${id}`);
+  } catch (err) {
+    hideDeleteConfirm();
+    showCardError(err.message);
+    return;
+  } finally {
+    card.saving = false;
+    yes.disabled = false;
+    yes.textContent = "Yes, delete";
+  }
+  closeCard();
+  toast("Deleted ✓");
+  refreshAfterChange();
 }
 
 /* ---------------------------------------------------------------- read-back */
@@ -748,11 +859,16 @@ async function saveCard() {
     return;
   }
   card.saving = true;
+  const editing = card.mode === "edit";
   const btn = $("btn-save");
   btn.disabled = true;
   btn.textContent = "Saving…";
   try {
-    await api("POST", "/api/entries", { ...entry, spoken_text: card.heard, language: card.lang });
+    if (editing) {
+      await saveEdit(entry);
+    } else {
+      await api("POST", "/api/entries", { ...entry, spoken_text: card.heard, language: card.lang });
+    }
   } catch (err) {
     setPill("");
     showCardError(err.message);
@@ -760,15 +876,158 @@ async function saveCard() {
   } finally {
     card.saving = false;
     btn.disabled = false;
-    btn.textContent = "Save";
+    btn.textContent = saveLabel();
   }
   const lang = card.lang;
   closeCard();
-  $("type-input").value = "";
-  showLive("");
-  toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
-  speak(T.saved[lang], lang);
+  if (editing) {
+    toast("Changes saved ✓");
+  } else {
+    $("type-input").value = "";
+    showLive("");
+    toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
+    speak(T.saved[lang], lang);
+  }
+  refreshAfterChange();
+}
+
+function saveEdit(entry) {
+  const date = $("f-date").value || null;
+  const { kind, id } = card.target;
+  if (kind === "attendance") {
+    const row = entry.attendance[0];
+    return api("PUT", `/api/attendance/${id}`, { trade: row.trade, count: row.count, date });
+  }
+  return api("PUT", `/api/entries/${id}`, { ...entry, date });
+}
+
+/** After any save, edit or delete: refresh the tiles, and the ledger if it is open. */
+function refreshAfterChange() {
   loadHome();
+  if (!$("view-ledger").hidden) loadLedger();
+}
+
+/* ================================================================ ledger screen */
+
+const ledger = { type: "", seq: 0, timer: null };
+
+function istToday() {
+  return serverToday || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function addDays(iso, n) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+function ledgerQuery() {
+  const p = new URLSearchParams();
+  const today = istToday();
+  const range = $("lf-range").value;
+  if (range === "today") p.set("date", today);
+  else if (range === "yesterday") p.set("date", addDays(today, -1));
+  else if (range === "week") { p.set("from", addDays(today, -6)); p.set("to", today); }
+  else if (range === "pick" && $("lf-date").value) p.set("date", $("lf-date").value);
+  if (ledger.type) p.set("type", ledger.type);
+  const q = $("lf-q").value.trim();
+  if (q) p.set("q", q);
+  return p.toString();
+}
+
+async function loadLedger() {
+  const seq = ++ledger.seq;
+  if (!serverToday) {
+    try { serverToday = (await api("GET", "/api/status")).today; } catch { /* fall back to the phone's clock */ }
+  }
+  let rows;
+  try {
+    rows = await api("GET", "/api/entries?" + ledgerQuery());
+  } catch (err) {
+    if (seq !== ledger.seq) return;
+    $("ledger-error").textContent = err.message;
+    $("ledger-error").hidden = false;
+    $("ledger-summary").textContent = "";
+    $("ledger-list").replaceChildren();
+    $("ledger-empty").hidden = true;
+    return;
+  }
+  if (seq !== ledger.seq) return;   // a newer search already finished
+  $("ledger-error").hidden = true;
+  renderLedger(rows);
+}
+
+const SPENDING = ["advance", "material", "expense"];
+
+function renderLedger(rows) {
+  const money = rows.filter((r) => r.type !== "attendance");
+  const spent = money.filter((r) => SPENDING.includes(r.type)).reduce((t, r) => t + r.amount, 0);
+  const received = money.filter((r) => r.type === "cash_in").reduce((t, r) => t + r.amount, 0);
+  const workers = rows.filter((r) => r.type === "attendance").reduce((t, r) => t + r.count, 0);
+
+  const parts = [];
+  if (money.length) parts.push(`${money.length} ${money.length === 1 ? "entry" : "entries"}`);
+  if (spent) parts.push(`Spent ${rupees(spent)}`);
+  if (received) parts.push(`Received ${rupees(received)}`);
+  if (workers) parts.push(`${workers} workers`);
+  $("ledger-summary").textContent = parts.join(" · ");
+  $("ledger-empty").hidden = rows.length > 0;
+
+  const days = new Map();
+  for (const r of rows) {
+    if (!days.has(r.date)) days.set(r.date, []);
+    days.get(r.date).push(r);
+  }
+  const sections = [];
+  for (const [date, dayRows] of days) {
+    const section = el("section", "day");
+    const head = el("h2", "day-head");
+    head.append(el("span", null, cap(shortDate(date))));
+    const daySpent = dayRows.filter((r) => SPENDING.includes(r.type)).reduce((t, r) => t + r.amount, 0);
+    if (daySpent) head.append(el("span", "day-total", `Spent ${rupees(daySpent)}`));
+    const list = el("ul", "entry-list");
+    list.append(...dayRows.map(entryRow));
+    section.append(head, list);
+    sections.push(section);
+  }
+  $("ledger-list").replaceChildren(...sections);
+}
+
+function setLedgerType(type) {
+  ledger.type = type;
+  for (const chip of $("lf-type").querySelectorAll(".chip")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.type === type));
+  }
+  loadLedger();
+}
+
+function onRangeChange() {
+  const pick = $("lf-range").value === "pick";
+  const input = $("lf-date");
+  input.hidden = !pick;
+  input.max = istToday();
+  if (pick && !input.value) input.value = istToday();
+  loadLedger();
+}
+
+/* ================================================================ screens */
+
+let openedLedgerFromHome = false;
+
+function showView() {
+  const onLedger = location.hash === "#ledger";
+  newFlow();                      // leaving a screen stops any voice conversation
+  if (!$("card").hidden) closeCard();
+  if (!onLedger) { openedLedgerFromHome = false; showLive(""); }
+  $("view-home").hidden = onLedger;
+  $("view-ledger").hidden = !onLedger;
+  window.scrollTo(0, 0);
+  if (onLedger) loadLedger(); else loadHome();
+}
+
+function goHome(ev) {
+  ev.preventDefault();
+  if (openedLedgerFromHome) history.back();
+  else location.hash = "";
 }
 
 /* ================================================================ wiring */
@@ -794,15 +1053,44 @@ function init() {
     showCardError("");
     fixByVoice(newFlow());
   });
+  $("btn-delete").addEventListener("click", showDeleteConfirm);
+  $("btn-delete-no").addEventListener("click", () => { hideDeleteConfirm(); $("btn-delete").focus(); });
+  $("btn-delete-yes").addEventListener("click", deleteTarget);
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && !$("card").hidden) closeCard();
+    if (ev.key !== "Escape" || $("card").hidden) return;
+    if (!$("delete-confirm").hidden) hideDeleteConfirm();
+    else closeCard();
   });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => toast(`${btn.dataset.screen} screen is coming soon.`));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.screen === "Ledger") {
+        openedLedgerFromHome = true;
+        location.hash = "ledger";
+      } else {
+        toast(`${btn.dataset.screen} screen is coming soon.`);
+      }
+    });
   });
 
-  loadHome();
+  // Ledger filters
+  $("ledger-back").addEventListener("click", goHome);
+  $("lf-q").addEventListener("input", () => {
+    clearTimeout(ledger.timer);
+    ledger.timer = setTimeout(loadLedger, 300);
+  });
+  $("lf-q").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { clearTimeout(ledger.timer); loadLedger(); ev.target.blur(); }
+  });
+  $("lf-range").addEventListener("change", onRangeChange);
+  $("lf-date").addEventListener("change", loadLedger);
+  $("lf-type").addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".chip");
+    if (chip) setLedgerType(chip.dataset.type);
+  });
+
+  window.addEventListener("hashchange", showView);
+  showView();
 }
 
 init();

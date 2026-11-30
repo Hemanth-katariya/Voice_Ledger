@@ -10,6 +10,7 @@
 </head>
 <body>
   <div class="app">
+   <main id="view-home" class="view">
     <header class="top">
       <h1 id="site-name">Voice Ledger</h1>
       <p id="today-date" class="date"></p>
@@ -67,6 +68,51 @@
     </section>
 
     <footer class="status" id="status-line">Loading…</footer>
+   </main>
+
+   <!-- Ledger -->
+   <section id="view-ledger" class="view" aria-labelledby="ledger-title" hidden>
+    <header class="top top-row">
+      <a href="#" id="ledger-back" class="back-btn" aria-label="Back to today">←</a>
+      <div>
+        <h1 id="ledger-title">Ledger</h1>
+        <p class="date">All entries · tap one to edit</p>
+      </div>
+    </header>
+
+    <div class="filters">
+      <div class="field">
+        <label for="lf-q">Search name or item</label>
+        <input id="lf-q" type="search" maxlength="80" placeholder="Ramesh, Balaji, cement…" enterkeyhint="search" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="lf-range">Date</label>
+        <div class="date-row">
+          <select id="lf-range">
+            <option value="all">All dates</option>
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="week">Last 7 days</option>
+            <option value="pick">Pick a date…</option>
+          </select>
+          <input id="lf-date" type="date" aria-label="Date" hidden>
+        </div>
+      </div>
+      <div class="chips" id="lf-type" role="group" aria-label="Type">
+        <button type="button" class="chip" data-type="" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-type="advance" aria-pressed="false">🤝 Advance</button>
+        <button type="button" class="chip" data-type="material" aria-pressed="false">🧱 Material</button>
+        <button type="button" class="chip" data-type="expense" aria-pressed="false">🧾 Expense</button>
+        <button type="button" class="chip" data-type="cash_in" aria-pressed="false">💰 Cash in</button>
+        <button type="button" class="chip" data-type="attendance" aria-pressed="false">👷 Attendance</button>
+      </div>
+    </div>
+
+    <p id="ledger-summary" class="ledger-summary" aria-live="polite"></p>
+    <div id="ledger-error" class="banner banner-error" hidden></div>
+    <div id="ledger-list" class="ledger-list"></div>
+    <p id="ledger-empty" class="empty" hidden>No entries match. Try another date or clear the search.</p>
+   </section>
   </div>
 
   <!-- Confirm card -->
@@ -74,7 +120,7 @@
     <div class="sheet-inner">
       <div class="card-head">
         <h2 id="card-title">Check and save</h2>
-        <p class="heard-label">Heard</p>
+        <p class="heard-label" id="card-heard-label">Heard</p>
         <p id="card-heard" class="heard"></p>
       </div>
 
@@ -84,6 +130,11 @@
       </div>
 
       <form id="card-form" class="fields" autocomplete="off">
+        <div class="field" id="date-field" hidden>
+          <label for="f-date">Date</label>
+          <input id="f-date" name="date" type="date">
+        </div>
+
         <div class="field">
           <label for="f-type">Type</label>
           <select id="f-type" name="type">
@@ -163,11 +214,22 @@
 
       <p id="card-error" class="banner banner-error" role="alert" hidden></p>
 
-      <div class="card-actions">
+      <div class="card-actions" id="card-actions">
         <button type="button" id="btn-save" class="btn btn-save">Save</button>
         <div class="card-actions-row">
           <button type="button" id="btn-fix" class="btn btn-light">🎙 Fix by voice</button>
+          <button type="button" id="btn-delete" class="btn btn-danger-light" hidden>🗑 Delete</button>
           <button type="button" id="btn-cancel" class="btn btn-light">Cancel</button>
+        </div>
+      </div>
+
+      <div id="delete-confirm" class="confirm-box" role="alertdialog" aria-labelledby="delete-q" hidden>
+        <p id="delete-q" class="confirm-q">Delete this entry?</p>
+        <p id="delete-what" class="confirm-what"></p>
+        <p class="confirm-note">This cannot be undone.</p>
+        <div class="card-actions-row">
+          <button type="button" id="btn-delete-yes" class="btn btn-danger">Yes, delete</button>
+          <button type="button" id="btn-delete-no" class="btn btn-light">No, keep it</button>
         </div>
       </div>
     </div>
