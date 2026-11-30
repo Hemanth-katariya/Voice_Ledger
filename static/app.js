@@ -1210,24 +1210,182 @@ function onRangeChange() {
   loadLedger();
 }
 
+/* ================================================================ people screen */
+
+function personRow({ icon, title, meta, amount, amountClass, sub, label, onTap }) {
+  const li = el("li");
+  const btn = el("button", "entry entry-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  const main = el("span", "entry-main");
+  main.append(el("span", "entry-title", title), el("span", "entry-meta", meta));
+  const right = el("span", "entry-amount " + (amountClass || ""), amount);
+  if (sub) right.append(el("span", "sub", sub));
+  btn.append(el("span", "entry-icon", icon), main, right);
+  btn.addEventListener("click", onTap);
+  li.append(btn);
+  return li;
+}
+
+/** Open the Ledger searching for one person or shop ("" = everything). */
+function openLedgerFor(name) {
+  $("lf-q").value = name;
+  $("lf-range").value = "all";
+  $("lf-date").hidden = true;
+  ledger.type = "";
+  for (const chip of $("lf-type").querySelectorAll(".chip")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.type === ""));
+  }
+  location.hash = "ledger";
+}
+
+async function loadPeople() {
+  let workers, vendors;
+  try {
+    [workers, vendors] = await Promise.all([api("GET", "/api/workers"), api("GET", "/api/vendors")]);
+  } catch (err) {
+    $("people-error").textContent = err.message;
+    $("people-error").hidden = false;
+    return;
+  }
+  $("people-error").hidden = true;
+  $("worker-list").replaceChildren(...workers.map((w) => {
+    const days = `${w.days_present} ${w.days_present === 1 ? "day" : "days"} present`;
+    const today = w.advance_today ? `Today ${rupees(w.advance_today)} · ` : "";
+    return personRow({
+      icon: "👷",
+      title: w.trade ? `${w.name} · ${cap(w.trade)}` : w.name,
+      meta: w.trade ? today + days : today + "Trade not set",
+      amount: rupees(w.total_advance),
+      sub: "advance",
+      label: `${w.name}, total advance ${rupees(w.total_advance)}, ${days}. Tap to see entries.`,
+      onTap: () => openLedgerFor(w.name),
+    });
+  }));
+  $("vendor-list").replaceChildren(...vendors.map((v) => personRow({
+    icon: "🏪",
+    title: v.name,
+    meta: `Bought ${rupees(v.total_bought)} · ${v.purchases} ${v.purchases === 1 ? "purchase" : "purchases"}`,
+    amount: v.owed ? rupees(v.owed) : "No udhaar",
+    amountClass: v.owed ? "owed" : "clear",
+    sub: v.owed ? "udhaar" : "",
+    label: `${v.name}, bought ${rupees(v.total_bought)}, ${v.owed ? "owed " + rupees(v.owed) : "nothing owed"}. Tap to see entries.`,
+    onTap: () => openLedgerFor(v.name),
+  })));
+}
+
+/* ================================================================ daily summary screen */
+
+async function loadSummary() {
+  const dateInput = $("sum-date");
+  const today = istToday();
+  dateInput.max = today;
+  if (!dateInput.value) dateInput.value = today;
+  if (!$("sum-lang").dataset.touched) $("sum-lang").value = langCode(speechLang());
+  const share = $("sum-share");
+  let data;
+  try {
+    const q = new URLSearchParams({ date: dateInput.value || today, lang: $("sum-lang").value });
+    data = await api("GET", "/api/summary?" + q);
+  } catch (err) {
+    $("summary-error").textContent = err.message;
+    $("summary-error").hidden = false;
+    return;
+  }
+  $("summary-error").hidden = true;
+  $("sum-text").textContent = data.text;
+  share.href = "https://wa.me/?text=" + encodeURIComponent(data.text);
+}
+
+async function copySummary() {
+  const text = $("sum-text").textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied ✓ Paste it in any chat.");
+  } catch {
+    const range = document.createRange();          // fallback: select it for a manual copy
+    range.selectNodeContents($("sum-text"));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    toast("Text selected. Press copy.");
+  }
+}
+
+/* ================================================================ settings screen */
+
+const TEST_PHRASE = {
+  hi: "Ramesh ko 500 rupaye advance. Save karoon?",
+  en: "Advance of 500 rupees to Ramesh. Shall I save?",
+  te: "రమేష్ కి 500 రూపాయలు అడ్వాన్స్. సేవ్ చేయనా?",
+};
+
+function setRadio(name, value) {
+  for (const r of document.querySelectorAll(`input[name="${name}"]`)) r.checked = r.value === value;
+}
+
+async function loadSettings() {
+  setRadio("speechlang", speechLang());
+  setRadio("readback", readBackOn() ? "on" : "off");
+  try {
+    const [settings, status] = await Promise.all([api("GET", "/api/settings"), api("GET", "/api/status")]);
+    $("set-site").value = settings.site_name;
+    $("set-site").placeholder = settings.site_name_default;
+    lastStatus = status;
+    const keys = [
+      ["Sarvam (voice + understanding)", status.keys.sarvam],
+      ["Gemini (backup understanding)", status.keys.gemini],
+    ];
+    $("set-keys").replaceChildren(...keys.map(([name, set]) => {
+      const li = el("li");
+      li.append(el("span", set ? "yes" : "no", set ? "✓ " : "✗ "), document.createTextNode(`${name}: ${set ? "key set" : "key not set"}`));
+      return li;
+    }));
+  } catch (err) {
+    toast(err.message, 4000);
+  }
+}
+
+async function saveSiteName(ev) {
+  ev.preventDefault();
+  const name = $("set-site").value.trim();
+  if (!name) { toast("Site name cannot be empty."); $("set-site").focus(); return; }
+  try {
+    const saved = await api("PUT", "/api/settings", { site_name: name });
+    $("set-site").value = saved.site_name;
+    $("site-name").textContent = saved.site_name;
+    toast("Site name saved ✓");
+  } catch (err) {
+    toast(err.message, 4000);
+  }
+}
+
 /* ================================================================ screens */
 
-let openedLedgerFromHome = false;
+const VIEWS = {
+  "": { id: "view-home", load: () => loadHome() },
+  "#ledger": { id: "view-ledger", load: () => loadLedger() },
+  "#people": { id: "view-people", load: () => loadPeople() },
+  "#summary": { id: "view-summary", load: () => loadSummary() },
+  "#settings": { id: "view-settings", load: () => loadSettings() },
+};
+const SCREEN_HASH = { Ledger: "ledger", People: "people", "Daily summary": "summary", Settings: "settings" };
+
+let openedFromHome = false;     // so the back arrow can use the browser's history
 
 function showView() {
-  const onLedger = location.hash === "#ledger";
+  const hash = VIEWS[location.hash] ? location.hash : "";
   newFlow();                      // leaving a screen stops any voice conversation
   if (!$("card").hidden) closeCard();
-  if (!onLedger) { openedLedgerFromHome = false; showLive(""); }
-  $("view-home").hidden = onLedger;
-  $("view-ledger").hidden = !onLedger;
+  if (!hash) { openedFromHome = false; showLive(""); }
+  for (const [h, view] of Object.entries(VIEWS)) $(view.id).hidden = h !== hash;
   window.scrollTo(0, 0);
-  if (onLedger) loadLedger(); else loadHome();
+  VIEWS[hash].load();
 }
 
 function goHome(ev) {
   ev.preventDefault();
-  if (openedLedgerFromHome) history.back();
+  if (openedFromHome) history.back();
   else location.hash = "";
 }
 
@@ -1272,17 +1430,38 @@ function init() {
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.dataset.screen === "Ledger") {
-        openedLedgerFromHome = true;
-        location.hash = "ledger";
-      } else {
-        toast(`${btn.dataset.screen} screen is coming soon.`);
-      }
+      openedFromHome = true;
+      if (btn.dataset.screen === "Ledger") openLedgerFor("");   // always start with no filters
+      else location.hash = SCREEN_HASH[btn.dataset.screen];
     });
   });
 
+  document.querySelectorAll(".back-btn").forEach((a) => a.addEventListener("click", goHome));
+
+  // Daily summary
+  $("sum-date").addEventListener("change", loadSummary);
+  $("sum-lang").addEventListener("change", () => { $("sum-lang").dataset.touched = "1"; loadSummary(); });
+  $("sum-copy").addEventListener("click", copySummary);
+
+  // Settings
+  $("settings-form").addEventListener("submit", saveSiteName);
+  document.querySelectorAll('input[name="speechlang"]').forEach((r) => r.addEventListener("change", () => {
+    localStorage.setItem("speechLang", r.value);
+    refreshStatusLine();
+    toast(`Speech language: ${LANGS[r.value]}`);
+  }));
+  document.querySelectorAll('input[name="readback"]').forEach((r) => r.addEventListener("change", () => {
+    localStorage.setItem("readBack", r.value);
+    toast(r.value === "on" ? "Read-back on" : "Read-back off");
+  }));
+  $("set-test-voice").addEventListener("click", () => {
+    if (!synth) { toast("This browser cannot speak. Try Chrome."); return; }
+    if (!readBackOn()) { toast("Read-back is off. Turn it on to hear entries."); return; }
+    const lang = langCode(speechLang());
+    speak(TEST_PHRASE[lang], lang);
+  });
+
   // Ledger filters
-  $("ledger-back").addEventListener("click", goHome);
   $("lf-q").addEventListener("input", () => {
     clearTimeout(ledger.timer);
     ledger.timer = setTimeout(loadLedger, 300);

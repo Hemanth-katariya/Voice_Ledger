@@ -45,7 +45,7 @@ def attendance_by_trade(conn: sqlite3.Connection, day: str) -> list[dict]:
 
 
 def worker_advances(conn: sqlite3.Connection, day: str) -> list[dict]:
-    """Every worker with total advance so far, how many times, and today's advance."""
+    """Every worker with total advance so far, how many times, today's advance and days present."""
     return [
         dict(r) for r in conn.execute(
             """
@@ -53,7 +53,12 @@ def worker_advances(conn: sqlite3.Connection, day: str) -> list[dict]:
                    COALESCE(SUM(e.amount), 0) AS total,
                    COUNT(e.id) AS times,
                    COALESCE(SUM(CASE WHEN e.date = ? THEN e.amount END), 0) AS today,
-                   MAX(e.date) AS last_date
+                   MAX(e.date) AS last_date,
+                   -- Attendance is counted per trade, so this is the days the
+                   -- worker's trade was on site (it cannot see one person).
+                   (SELECT COUNT(DISTINCT a.date) FROM attendance a
+                     WHERE w.trade IS NOT NULL AND LOWER(a.trade) = LOWER(w.trade)
+                       AND a.count > 0) AS days_present
             FROM workers w
             LEFT JOIN entries e ON e.person_id = w.id AND e.type = 'advance'
             GROUP BY w.id ORDER BY total DESC, w.name
@@ -70,7 +75,9 @@ def vendor_dues(conn: sqlite3.Connection) -> list[dict]:
             """
             SELECT v.id, v.name,
                    COALESCE(SUM(e.amount), 0) AS bought,
-                   COALESCE(SUM(CASE WHEN e.payment = 'credit' THEN e.amount END), 0) AS owed
+                   COALESCE(SUM(CASE WHEN e.payment = 'credit' THEN e.amount END), 0) AS owed,
+                   COUNT(e.id) AS purchases,
+                   MAX(e.date) AS last_date
             FROM vendors v
             LEFT JOIN entries e ON e.vendor_id = v.id AND e.type = 'material'
             GROUP BY v.id ORDER BY owed DESC, bought DESC, v.name

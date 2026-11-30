@@ -429,3 +429,48 @@ body.sheet-open { overflow: hidden; }
 .answer-label { font-weight: 800; color: var(--brand); }
 .answer-text { margin: 0; font-size: 23px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
 .answer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------------------------------------------------------------- people, summary, settings */
+.section-title { margin: 0 0 10px; font-size: 22px; }
+.note { margin: 8px 0 0; font-size: 16px; font-weight: 600; color: var(--ink-2); }
+.entry-amount .sub { display: block; font-size: 14px; font-weight: 700; color: var(--ink-2); text-align: right; }
+.entry-amount.owed { color: var(--amber); }
+.entry-amount.clear { color: var(--green); font-size: 17px; }
+
+.filters-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.summary-text {
+  margin: 0;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.btn-whatsapp {
+  display: grid; place-items: center;
+  min-height: 64px;
+  background: #128c4a; border-color: #128c4a; color: #fff;
+  font-size: 22px; text-decoration: none;
+}
+.btn-whatsapp:focus-visible { outline: 4px solid #1f4fbf; outline-offset: 2px; }
+
+.settings-block {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.settings-block .label { font-size: 18px; font-weight: 800; }
+.settings-block input[type="text"] {
+  min-height: 56px; font: inherit; font-size: 20px; font-weight: 600;
+  padding: 0 12px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); width: 100%;
+}
+.segmented-two { grid-template-columns: 1fr 1fr; }
+.key-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.key-list .yes { color: var(--green); }
+.key-list .no { color: var(--amber); }

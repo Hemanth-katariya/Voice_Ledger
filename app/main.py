@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, answers, config, db, reports
+from . import ai, answers, config, db, reports, summary
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
     list_entries, load_people, save_entry, update_entry,
@@ -61,6 +61,8 @@ def home():
 
 @app.get("/api/status")
 def status():
+    with db.get_conn() as conn:
+        site = db.site_name(conn)
     sarvam = bool(config.SARVAM_API_KEY)
     gemini = bool(config.GEMINI_API_KEY)
     if sarvam and gemini:
@@ -72,7 +74,7 @@ def status():
     else:
         understanding = "rules"
     return {
-        "site_name": config.SITE_NAME,
+        "site_name": site,
         "today": db.today_str(),
         "keys": {"sarvam": sarvam, "gemini": gemini},  # true/false only, never the key
         "modes": {
@@ -112,10 +114,11 @@ def today(date: str | None = Query(default=None)):
         by_category = reports.spend_by_type(conn, day)
         cash_in_hand = reports.cash_in_hand(conn, day)
         trades = reports.attendance_by_trade(conn, day)
+        site = db.site_name(conn)
 
     return {
         "date": day,
-        "site_name": config.SITE_NAME,
+        "site_name": site,
         "spent_today": sum(by_category.values()),
         "by_category": by_category,
         "cash_in_hand": cash_in_hand,
@@ -306,3 +309,62 @@ def delete_attendance(row_id: int):
         if conn.execute("DELETE FROM attendance WHERE id = ?", (row_id,)).rowcount == 0:
             raise HTTPException(status_code=404, detail="That attendance record was not found.")
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- people, summary, settings
+
+@app.get("/api/workers")
+def workers():
+    """Workers with total advances and days present (days their trade was on site)."""
+    with db.get_conn() as conn:
+        rows = reports.worker_advances(conn, db.today_str())
+    return [
+        {"id": r["id"], "name": r["name"], "trade": r["trade"], "total_advance": r["total"],
+         "advance_today": r["today"], "advances": r["times"], "last_advance": r["last_date"],
+         "days_present": r["days_present"]}
+        for r in rows
+    ]
+
+
+@app.get("/api/vendors")
+def vendors():
+    """Vendors with total bought and amount owed (material bought on udhaar)."""
+    with db.get_conn() as conn:
+        rows = reports.vendor_dues(conn)
+    return [
+        {"id": r["id"], "name": r["name"], "total_bought": r["bought"], "owed": r["owed"],
+         "purchases": r["purchases"], "last_purchase": r["last_date"]}
+        for r in rows
+    ]
+
+
+@app.get("/api/summary")
+def daily_summary(date: str | None = Query(default=None), lang: str = Query(default="en")):
+    """Short plain-text summary of a day, ready to share on WhatsApp."""
+    day = _check_date(date)
+    lang = (lang or "en").split("-")[0].lower()
+    with db.get_conn() as conn:
+        text = summary.daily_summary(conn, day, lang)
+    return {"date": day, "language": lang if lang in summary.L else "en", "text": text}
+
+
+class SettingsIn(BaseModel):
+    site_name: str | None = None
+
+
+@app.get("/api/settings")
+def get_settings():
+    with db.get_conn() as conn:
+        return {"site_name": db.site_name(conn), "site_name_default": config.SITE_NAME}
+
+
+@app.put("/api/settings")
+def put_settings(body: SettingsIn):
+    name = " ".join((body.site_name or "").split())
+    if not name:
+        raise HTTPException(status_code=422, detail="Site name cannot be empty.")
+    if len(name) > 60:
+        raise HTTPException(status_code=422, detail="Site name is too long (60 letters at most).")
+    with db.get_conn() as conn:
+        db.set_setting(conn, "site_name", name)
+        return {"site_name": db.site_name(conn), "site_name_default": config.SITE_NAME}

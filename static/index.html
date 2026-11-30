@@ -81,7 +81,7 @@
    <!-- Ledger -->
    <section id="view-ledger" class="view" aria-labelledby="ledger-title" hidden>
     <header class="top top-row">
-      <a href="#" id="ledger-back" class="back-btn" aria-label="Back to today">←</a>
+      <a href="#" class="back-btn" aria-label="Back to today">←</a>
       <div>
         <h1 id="ledger-title">Ledger</h1>
         <p class="date">All entries · tap one to edit</p>
@@ -120,6 +120,101 @@
     <div id="ledger-error" class="banner banner-error" hidden></div>
     <div id="ledger-list" class="ledger-list"></div>
     <p id="ledger-empty" class="empty" hidden>No entries match. Try another date or clear the search.</p>
+   </section>
+
+   <!-- People -->
+   <section id="view-people" class="view" aria-labelledby="people-title" hidden>
+    <header class="top top-row">
+      <a href="#" class="back-btn" aria-label="Back to today">←</a>
+      <div>
+        <h1 id="people-title">People</h1>
+        <p class="date">Workers and shops · tap one to see entries</p>
+      </div>
+    </header>
+    <div id="people-error" class="banner banner-error" hidden></div>
+    <section aria-labelledby="workers-title">
+      <h2 id="workers-title" class="section-title">👷 Workers</h2>
+      <ul id="worker-list" class="entry-list"></ul>
+      <p class="note">Days present = days this worker's trade was marked present.</p>
+    </section>
+    <section aria-labelledby="vendors-title">
+      <h2 id="vendors-title" class="section-title">🏪 Shops</h2>
+      <ul id="vendor-list" class="entry-list"></ul>
+      <p class="note">Udhaar = material bought on credit from that shop.</p>
+    </section>
+   </section>
+
+   <!-- Daily summary -->
+   <section id="view-summary" class="view" aria-labelledby="summary-title" hidden>
+    <header class="top top-row">
+      <a href="#" class="back-btn" aria-label="Back to today">←</a>
+      <div>
+        <h1 id="summary-title">Daily summary</h1>
+        <p class="date">Share the day on WhatsApp</p>
+      </div>
+    </header>
+    <div class="filters filters-row">
+      <div class="field">
+        <label for="sum-date">Day</label>
+        <input id="sum-date" type="date">
+      </div>
+      <div class="field">
+        <label for="sum-lang">Language</label>
+        <select id="sum-lang">
+          <option value="hi">Hindi</option>
+          <option value="en">English</option>
+          <option value="te">Telugu</option>
+        </select>
+      </div>
+    </div>
+    <div id="summary-error" class="banner banner-error" hidden></div>
+    <pre id="sum-text" class="summary-text" aria-live="polite">Loading…</pre>
+    <a id="sum-share" class="btn btn-whatsapp" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
+    <button type="button" id="sum-copy" class="btn btn-light">Copy text</button>
+   </section>
+
+   <!-- Settings -->
+   <section id="view-settings" class="view" aria-labelledby="settings-title" hidden>
+    <header class="top top-row">
+      <a href="#" class="back-btn" aria-label="Back to today">←</a>
+      <div>
+        <h1 id="settings-title">Settings</h1>
+        <p class="date">Site, voice and keys</p>
+      </div>
+    </header>
+
+    <form id="settings-form" class="settings-block" autocomplete="off">
+      <div class="field">
+        <label for="set-site">Site name</label>
+        <input id="set-site" type="text" maxlength="60" placeholder="Demo Site">
+      </div>
+      <button type="submit" class="btn btn-dark">Save site name</button>
+    </form>
+
+    <div class="settings-block">
+      <span class="label" id="lang-label">Speech language</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="lang-label">
+        <label><input type="radio" name="speechlang" value="hi-IN"><span>Hindi</span></label>
+        <label><input type="radio" name="speechlang" value="te-IN"><span>Telugu</span></label>
+        <label><input type="radio" name="speechlang" value="en-IN"><span>English</span></label>
+      </div>
+      <p class="note">For Chrome's own voice (no key). With a Sarvam key the language is detected automatically.</p>
+    </div>
+
+    <div class="settings-block">
+      <span class="label" id="rb-label">Read entries back aloud</span>
+      <div class="segmented segmented-two" role="radiogroup" aria-labelledby="rb-label">
+        <label><input type="radio" name="readback" value="on"><span>On</span></label>
+        <label><input type="radio" name="readback" value="off"><span>Off</span></label>
+      </div>
+      <button type="button" id="set-test-voice" class="btn btn-light">🔊 Test voice</button>
+    </div>
+
+    <div class="settings-block">
+      <span class="label">AI keys</span>
+      <ul id="set-keys" class="key-list"></ul>
+      <p class="note">Keys are set in the <code>.env</code> file on the server, never in the app. Without keys the app uses Chrome's voice and basic rules.</p>
+    </div>
    </section>
   </div>
 

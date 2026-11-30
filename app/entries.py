@@ -7,7 +7,7 @@ It is used for saves now, and for AI parser output later.
 import json
 import sqlite3
 
-from . import config, db
+from . import db
 from .names import clean_name, match_name
 
 TYPES = ("advance", "material", "expense", "cash_in", "attendance")
@@ -148,7 +148,7 @@ def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -
     """Insert a cleaned entry. Returns the saved row (or attendance rows)."""
     now = db.now_ist()
     day = date or now.date().isoformat()
-    site = config.SITE_NAME
+    site = db.site_name(conn)
 
     if entry["type"] == "attendance":
         saved = []
