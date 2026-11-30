@@ -1,0 +1,353 @@
+"""AI services (only used when keys are set).
+
+- transcribe(): Sarvam speech to text (saaras), automatic language detection.
+- smart_parse(): sentence -> entries. Sarvam chat first, then Gemini, then the
+  rule parser. Any error, timeout or bad JSON moves on to the next one.
+
+Whatever an AI returns goes through to_result(), which applies the same checks
+the rule parser and the save path use. Keys are sent in headers only, never in
+URLs, logs or error messages.
+"""
+
+import json
+import logging
+import re
+
+import httpx
+
+from . import config
+from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, TYPES, missing_fields
+from .names import clean_name, match_name
+from .parser import detect_language, find_numbers, parse, tokenize
+
+log = logging.getLogger("voice_ledger.ai")
+
+SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text"
+SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
+LANGS = ("hi", "te", "en")
+MAX_ENTRIES = 5
+LABELS = {"sarvam": "Sarvam AI", "gemini": "Gemini"}
+
+
+class AIError(Exception):
+    """A short, user-safe reason an AI call failed (never contains a key)."""
+
+
+def make_client(timeout: float) -> httpx.Client:
+    """One place to build HTTP clients, so tests can swap in a fake transport."""
+    return httpx.Client(timeout=timeout)
+
+
+# ---------------------------------------------------------------- shared prompt
+
+SYSTEM_PROMPT = """You turn one sentence from a construction site supervisor in India into ledger entries.
+The sentence may be Hindi, Telugu, English or a mix, in Roman, Devanagari or Telugu script.
+
+Reply with ONE JSON object and nothing else, in exactly this shape:
+{
+  "kind": "entries" or "question",
+  "language": "hi" or "te" or "en",
+  "entries": [
+    {
+      "type": "advance" | "material" | "expense" | "cash_in" | "attendance",
+      "amount": whole rupees as a number, or null,
+      "person": worker name or null,
+      "vendor": shop name or null,
+      "item": short English item name or null,
+      "quantity": number or null,
+      "unit": "bag" | "trolley" | "truck" | "tractor" | "kg" | "ton" | "piece" or null,
+      "category": "transport" | "tools" | "food" | "other" or null,
+      "payment": "cash" | "upi" | "credit",
+      "attendance": [{"trade": "mason", "count": 5}] or null,
+      "note": short note or null
+    }
+  ],
+  "question": null or {"topic": "spend_today" | "cash_in_hand" | "worker_advance" | "vendor_due" | "attendance_today", "name": name or null}
+}
+
+Rules:
+- NEVER invent values. Anything not said is null. If no amount is said, amount is null.
+- advance: money given to a worker. person = the worker (the name before "ko" / "को" / "కి").
+- material: building material bought: cement, sand (ret, balu, रेत), brick (eent), stone chips (gitti), steel rod (sariya).
+  vendor = the shop it came from (the words before "se" / "से"). Unknown shop = null.
+- expense: other spending. tractor/auto/truck hire or bhada = transport; chai, khana, food = food; tools = tools; anything else = other.
+- cash_in: money received at the site, e.g. "sir se 20000 cash mila". Put who gave it in note, like "From sir".
+- attendance: how many workers of each trade came, e.g. "aaj 5 mason aur 8 helper aaye". amount and payment are null.
+- A number next to a unit (bag, bori, trolley, kg, ton) is the quantity, not the amount.
+- Hindi numbers: "pandrah sau" = 1500, "dhai hazaar" = 2500, "dedh hazaar" = 1500, "saade teen hazaar" = 3500, "sava sau" = 125.
+- payment: UPI, GPay, PhonePe, online = "upi"; udhaar, baaki, credit = "credit"; otherwise "cash".
+- Two separate payments in one sentence are two entries, e.g. "Ramesh ko 500 aur Suresh ko 300 advance".
+- Write names as spoken, in Roman letters if you can. If a name is one of the known names below, use that exact spelling.
+- A question asking for a total (kitna, kitne, how much, ఎంత) is kind "question" with entries []:
+  today's spending = spend_today, cash left = cash_in_hand, a worker's total advance = worker_advance,
+  money owed to a shop = vendor_due, workers present today = attendance_today.
+"""
+
+
+def _prompt(workers: list[dict], vendors: list[dict]) -> str:
+    w = ", ".join(r["name"] for r in workers[:50]) or "none yet"
+    v = ", ".join(r["name"] for r in vendors[:50]) or "none yet"
+    return f"{SYSTEM_PROMPT}\nKnown workers: {w}\nKnown shops: {v}\n"
+
+
+# ---------------------------------------------------------------- HTTP helpers
+
+def _fail(service: str, response: httpx.Response) -> AIError:
+    code = response.status_code
+    if code in (401, 403):
+        return AIError(f"{service} rejected the API key")
+    if code == 402:
+        return AIError(f"{service} has no credits left")
+    if code == 429:
+        return AIError(f"{service} is busy (rate limit)")
+    if code == 404:
+        return AIError(f"{service} model not found")
+    if code >= 500:
+        return AIError(f"{service} is having problems ({code})")
+    detail = ""
+    try:
+        body = response.json()
+        err = body.get("error") if isinstance(body, dict) else None
+        detail = (err.get("message") if isinstance(err, dict) else None) or body.get("detail") or ""
+    except Exception:
+        pass
+    detail = str(detail)[:160]
+    return AIError(f"{service} could not use that ({code})" + (f": {detail}" if detail else ""))
+
+
+def _post(service: str, url: str, timeout: float, **kwargs) -> httpx.Response:
+    try:
+        with make_client(timeout) as client:
+            response = client.post(url, **kwargs)
+    except httpx.TimeoutException:
+        raise AIError(f"{service} took too long") from None
+    except httpx.HTTPError:
+        raise AIError(f"Could not reach {service}") from None
+    if response.status_code != 200:
+        raise _fail(service, response)
+    return response
+
+
+def _json_object(text: str, service: str) -> dict:
+    """Parse a JSON object from model output, allowing ```json fences or stray text around it."""
+    text = (text or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise AIError(f"{service} did not return JSON")
+    try:
+        data = json.loads(text[start:end + 1])
+    except ValueError:
+        raise AIError(f"{service} returned broken JSON") from None
+    if not isinstance(data, dict):
+        raise AIError(f"{service} returned the wrong JSON shape")
+    return data
+
+
+# ---------------------------------------------------------------- speech to text
+
+def transcribe(audio: bytes, filename: str | None, content_type: str | None) -> dict:
+    """Sarvam speech to text with automatic language detection."""
+    if not config.SARVAM_API_KEY:
+        raise AIError("SARVAM_API_KEY not set")
+    # The browser sends e.g. "audio/webm;codecs=opus"; Sarvam wants the plain type.
+    mime = (content_type or "audio/webm").split(";")[0].strip() or "audio/webm"
+    response = _post(
+        "Sarvam speech", SARVAM_STT_URL, config.STT_TIMEOUT,
+        headers={"api-subscription-key": config.SARVAM_API_KEY},
+        files={"file": (filename or "speech.webm", audio, mime)},
+        data={"model": config.SARVAM_STT_MODEL, "mode": "transcribe", "language_code": "unknown"},
+    )
+    try:
+        body = response.json()
+    except ValueError:
+        raise AIError("Sarvam speech returned a bad reply") from None
+    text = " ".join(str(body.get("transcript") or "").split())
+    return {"text": text, "language": body.get("language_code") or None, "source": "sarvam"}
+
+
+# ---------------------------------------------------------------- chat models
+
+def _sarvam_chat(prompt: str, text: str) -> dict:
+    response = _post(
+        "Sarvam AI", SARVAM_CHAT_URL, config.AI_TIMEOUT,
+        headers={"api-subscription-key": config.SARVAM_API_KEY},
+        json={
+            "model": config.SARVAM_CHAT_MODEL,
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
+            "temperature": 0.2,
+            "max_tokens": 1024,
+            "reasoning_effort": None,          # thinking off: faster, and the answer is JSON only
+            "response_format": {"type": "json_object"},
+        },
+    )
+    try:
+        content = response.json()["choices"][0]["message"]["content"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise AIError("Sarvam AI returned an empty reply") from None
+    return _json_object(content, "Sarvam AI")
+
+
+def _gemini(prompt: str, text: str) -> dict:
+    response = _post(
+        "Gemini", GEMINI_URL.format(model=config.GEMINI_MODEL), config.AI_TIMEOUT,
+        headers={"x-goog-api-key": config.GEMINI_API_KEY},
+        json={
+            "systemInstruction": {"parts": [{"text": prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.2,
+                "maxOutputTokens": 1024,
+            },
+        },
+    )
+    try:
+        body = response.json()
+        candidate = body["candidates"][0]
+        parts = candidate["content"]["parts"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise AIError("Gemini returned an empty reply") from None
+    if candidate.get("finishReason") not in (None, "STOP"):
+        raise AIError(f"Gemini stopped early ({candidate.get('finishReason')})")
+    content = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+    return _json_object(content, "Gemini")
+
+
+# ---------------------------------------------------------------- checking AI output
+
+def _num(value) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        n = float(str(value).replace(",", "").replace("₹", "").strip())
+    except ValueError:
+        return None
+    return n if n == n and n > 0 else None
+
+
+def _str(value, limit: int = 80) -> str | None:
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return None
+    s = " ".join(str(value).split())
+    return s[:limit] or None
+
+
+def _known(name: str | None, records: list[dict]) -> str | None:
+    name = clean_name(name) if name else None
+    if not name:
+        return None
+    match = match_name(name, records)
+    return match["name"] if match else name
+
+
+def _clean_ai_entry(raw: dict, said_numbers: bool, workers, vendors) -> dict:
+    entry_type = raw.get("type") if raw.get("type") in TYPES else "expense"
+    e = {
+        "type": entry_type, "amount": None, "person": None, "vendor": None, "item": None,
+        "quantity": None, "unit": None, "category": None, "payment": None,
+        "attendance": None, "note": None, "missing": [],
+    }
+    if entry_type == "attendance":
+        rows = []
+        for row in raw.get("attendance") or []:
+            if not isinstance(row, dict):
+                continue
+            trade, count = _str(row.get("trade"), 40), _num(row.get("count"))
+            if trade and count and said_numbers and count <= 10_000:
+                rows.append({"trade": trade.lower(), "count": int(round(count))})
+        e["attendance"] = rows
+        e["missing"] = missing_fields(e)
+        return e
+
+    # Never trust a number the speaker did not say.
+    amount = _num(raw.get("amount")) if said_numbers else None
+    e["amount"] = int(round(amount)) if amount and amount <= MAX_AMOUNT else None
+    e["payment"] = raw.get("payment") if raw.get("payment") in PAYMENTS else "cash"
+    e["note"] = _str(raw.get("note"), 200)
+    if entry_type == "advance":
+        e["person"] = _known(_str(raw.get("person")), workers)
+    if entry_type == "material":
+        e["vendor"] = _known(_str(raw.get("vendor")), vendors)
+    if entry_type in ("material", "expense"):
+        e["item"] = (_str(raw.get("item")) or "").lower() or None
+    if entry_type == "material":
+        qty = _num(raw.get("quantity")) if said_numbers else None
+        e["quantity"] = int(qty) if qty and qty == int(qty) else qty
+        e["unit"] = (_str(raw.get("unit"), 20) or "").lower() or None
+    if entry_type == "expense":
+        e["category"] = raw.get("category") if raw.get("category") in CATEGORIES else "other"
+    e["missing"] = missing_fields(e)
+    return e
+
+
+def to_result(data: dict, text: str, language: str | None, workers, vendors, source: str) -> dict:
+    """Turn AI JSON into the /api/parse shape, with the same checks as the rule parser."""
+    label = LABELS.get(source, source)
+    tokens = tokenize(text)
+    lang = data.get("language") if data.get("language") in LANGS else detect_language(text, tokens, language)
+    said_numbers = bool(find_numbers(tokens, lang))
+    base = {"kind": "entries", "language": lang, "entries": [], "question": None, "source": source}
+
+    if data.get("kind") == "question":
+        q = data.get("question") if isinstance(data.get("question"), dict) else {}
+        topic = q.get("topic")
+        if topic not in QUESTION_TOPICS:
+            raise AIError(f"{label} gave an unknown question type")
+        name = _str(q.get("name"))
+        if topic == "worker_advance":
+            name = _known(name, workers)
+        elif topic == "vendor_due":
+            name = _known(name, vendors)
+        else:
+            name = None
+        return {**base, "kind": "question", "question": {"topic": topic, "name": name}}
+
+    raw_entries = data.get("entries")
+    if not isinstance(raw_entries, list):
+        raise AIError(f"{label} returned no entries")
+    entries = [
+        _clean_ai_entry(r, said_numbers, workers, vendors)
+        for r in raw_entries[:MAX_ENTRIES] if isinstance(r, dict)
+    ]
+    entries = [e for e in entries if e["type"] != "attendance" or e["attendance"]] or entries[:1]
+    if not entries:
+        raise AIError(f"{label} returned no entries")
+    return {**base, "entries": entries}
+
+
+# ---------------------------------------------------------------- the fallback chain
+
+PROVIDERS = (
+    ("sarvam", "SARVAM_API_KEY", _sarvam_chat),
+    ("gemini", "GEMINI_API_KEY", _gemini),
+)
+
+
+def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict]) -> dict:
+    """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
+    problems: list[str] = []
+    prompt = None
+    for source, key_name, call in PROVIDERS:
+        if not getattr(config, key_name):
+            continue
+        prompt = prompt or _prompt(workers, vendors)
+        try:
+            result = to_result(call(prompt, text), text, language, workers, vendors, source)
+            if problems:
+                result["ai_note"] = "; ".join(problems) + f". Used {LABELS[source]} instead."
+            return result
+        except AIError as err:
+            log.warning("%s parse failed: %s", source, err)
+            problems.append(str(err))
+        except Exception:   # never let an AI problem break the app
+            log.exception("%s parse crashed", source)
+            problems.append(f"{LABELS[source]} failed")
+
+    result = parse(text, language, workers=workers, vendors=vendors)
+    if problems:
+        result["ai_note"] = "; ".join(problems) + ". Used basic rules."
+    return result

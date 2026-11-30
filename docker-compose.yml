@@ -9,6 +9,9 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       SITE_NAME: ${SITE_NAME:-Demo Site}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-}
+      SARVAM_CHAT_MODEL: ${SARVAM_CHAT_MODEL:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
     volumes:
       - ledger-data:/data
     restart: unless-stopped

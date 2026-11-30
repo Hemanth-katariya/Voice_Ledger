@@ -198,9 +198,13 @@ function renderToday(data) {
 }
 
 function renderStatus(status) {
-  const speech = status.modes.speech === "sarvam"
-    ? "Sarvam (auto language)"
-    : `browser (${LANGS[speechLang()]})`;
+  speechMode = status.modes.speech;
+  $("no-voice").hidden = voiceAvailable();
+  let speech;
+  if (useSarvam()) speech = "Sarvam (auto language)";
+  else if (speechMode === "sarvam" && sarvamSpeechFailed) speech = `browser (${LANGS[speechLang()]}), Sarvam speech failed`;
+  else if (speechMode === "sarvam") speech = "browser (this browser cannot record for Sarvam)";
+  else speech = `browser (${LANGS[speechLang()]})`;
   const u = status.modes.understanding;
   const understanding = u === "rules"
     ? "basic rules (AI key not set)"
@@ -211,11 +215,14 @@ function renderStatus(status) {
 }
 
 let serverToday = null;   // YYYY-MM-DD in IST, from the server
+let lastStatus = null;
+function refreshStatusLine() { if (lastStatus) renderStatus(lastStatus); }
 
 async function loadHome() {
   try {
     const [status, today] = await Promise.all([api("GET", "/api/status"), api("GET", "/api/today")]);
     serverToday = status.today;
+    lastStatus = status;
     $("load-error").hidden = true;
     renderStatus(status);
     renderToday(today);
@@ -285,7 +292,147 @@ const MAX_LISTEN_MS = 20000;
  * or null if cancelled. Rejects with a readable message on mic errors.
  * Keeps listening until the speaker pauses for `pauseMs`, or taps stop.
  */
+/* Which speech engine to use. Sarvam (key set) records audio and sends it to the
+   server; otherwise Chrome's own speech recognition. If Sarvam fails once, we
+   switch to the browser for the rest of the visit so the supervisor is not stuck. */
+let speechMode = "browser";          // from /api/status
+let sarvamSpeechFailed = false;
+let lastSpeechLang = null;           // language Sarvam detected for the last recording
+
+const canRecord = () => Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+const useSarvam = () => speechMode === "sarvam" && !sarvamSpeechFailed && canRecord();
+const voiceAvailable = () => useSarvam() || Boolean(SR);
+
+/** Listen for one answer. Resolves the text ("" if nothing was said, null if cancelled). */
 function listen(onInterim, pauseMs = PAUSE.entry) {
+  lastSpeechLang = null;
+  return useSarvam() ? listenSarvam(onInterim, pauseMs) : listenBrowser(onInterim, pauseMs);
+}
+
+const MAX_RECORD_MS = 25000;         // Sarvam takes up to 30 s per request
+
+function micError(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError" || name === "SecurityError") return MIC_ERRORS["not-allowed"];
+  if (name === "NotFoundError" || name === "OverconstrainedError") return MIC_ERRORS["audio-capture"];
+  return "Could not start the microphone. You can type instead.";
+}
+
+/** Record with MediaRecorder, stop after a pause in speech, then transcribe with Sarvam. */
+async function listenSarvam(onInterim, pauseMs) {
+  const startFlow = flow;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+    });
+  } catch (err) {
+    throw new Error(micError(err));
+  }
+  if (startFlow !== flow) {          // cancelled while the mic was opening
+    stream.getTracks().forEach((t) => t.stop());
+    return null;
+  }
+
+  const text = await new Promise((resolve, reject) => {
+    const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"]
+      .find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [];
+    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+
+    // Simple voice detector: loudness above the room's noise level counts as speech.
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = Ctx ? new Ctx() : null;
+    const analyser = ctx ? ctx.createAnalyser() : null;
+    if (ctx) { analyser.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(analyser); }
+    const buf = new Float32Array(1024);
+    const started = performance.now();
+    let noise = 0.01, samples = 0, heardVoice = !ctx, lastVoice = started;
+    let stopped = false, aborted = false;
+
+    const tick = setInterval(() => {
+      const now = performance.now();
+      if (analyser) {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        if (samples < 4) { noise = Math.max(noise, rms); samples++; }      // first 0.4 s: room noise
+        else if (rms > Math.max(0.02, noise * 2.5)) {
+          if (!heardVoice && onInterim) onInterim("Listening… (hearing you)");
+          heardVoice = true;
+          lastVoice = now;
+        }
+      }
+      if (!heardVoice && now - started > WAIT_FOR_FIRST_WORD_MS) finish();
+      else if (heardVoice && analyser && now - lastVoice > pauseMs) finish();
+      else if (now - started > MAX_RECORD_MS) finish();
+    }, 100);
+
+    function cleanup() {
+      clearInterval(tick);
+      stream.getTracks().forEach((t) => t.stop());
+      if (ctx) ctx.close().catch(() => {});
+      if (activeRec === handle) activeRec = null;
+    }
+    function finish() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(tick);
+      if (recorder.state !== "inactive") recorder.stop(); else recorder.onstop();
+    }
+    recorder.onstop = async () => {
+      cleanup();
+      if (aborted) return resolve(null);
+      if (!heardVoice || !chunks.length) return resolve("");
+      if (onInterim) onInterim("Understanding your voice…");
+      const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
+      const ext = /ogg/.test(blob.type) ? "ogg" : /mp4/.test(blob.type) ? "m4a" : "webm";
+      const form = new FormData();
+      form.append("audio", blob, `speech.${ext}`);
+      try {
+        const res = await fetch("/api/transcribe", { method: "POST", body: form, cache: "no-store" });
+        let data = null;
+        try { data = await res.json(); } catch { /* empty */ }
+        if (aborted) return resolve(null);
+        if (!res.ok) throw new Error((data && data.detail) || `Sarvam speech failed (${res.status})`);
+        lastSpeechLang = data.language || null;
+        resolve((data.text || "").trim());
+      } catch (err) {
+        if (aborted) return resolve(null);
+        let message = err.message || "Sarvam speech failed";
+        if (err instanceof TypeError) message = "Could not reach the server";
+        if (SR) {
+          sarvamSpeechFailed = true;          // use Chrome's speech from now on
+          refreshStatusLine();
+          message += ". Switched to browser voice: please say it again.";
+        } else {
+          message += ". Please type it instead.";
+        }
+        reject(new Error(message));
+      }
+    };
+
+    // Same interface as browser recognition: stop() = finish now, abort() = throw away.
+    const handle = {
+      stop: finish,
+      abort: () => { aborted = true; finish(); },
+    };
+    activeRec = handle;
+    try {
+      recorder.start(250);
+    } catch {
+      cleanup();
+      reject(new Error("Could not start recording. You can type instead."));
+    }
+    if (onInterim) onInterim("Listening… speak now");
+  });
+  return text;
+}
+
+/** Chrome's built-in speech recognition (no key needed). */
+function listenBrowser(onInterim, pauseMs) {
   return new Promise((resolve, reject) => {
     const rec = new SR();
     rec.lang = speechLang();
@@ -375,7 +522,7 @@ function showLive(text) {
 }
 
 async function onMicTap() {
-  if (!SR) {
+  if (!voiceAvailable()) {
     $("no-voice").hidden = false;
     $("type-input").focus();
     return;
@@ -403,7 +550,7 @@ async function onMicTap() {
   if (!alive(id) || heard === null) { showLive(""); return; }
   if (!heard) { showLive("Didn't hear anything. Tap the mic and try again."); return; }
   showLive(heard);
-  await understand(heard, { voice: true, id });
+  await understand(heard, { voice: true, id, language: lastSpeechLang });
 }
 
 async function onTypeSubmit(ev) {
@@ -411,18 +558,19 @@ async function onTypeSubmit(ev) {
   const text = $("type-input").value.trim();
   if (!text) { $("type-input").focus(); return; }
   const id = newFlow();
+  lastSpeechLang = null;
   await understand(text, { voice: false, id });
 }
 
-async function parseText(text) {
-  return api("POST", "/api/parse", { text, language: speechLang() });
+async function parseText(text, language) {
+  return api("POST", "/api/parse", { text, language: language || lastSpeechLang || speechLang() });
 }
 
-async function understand(text, { voice, id }) {
+async function understand(text, { voice, id, language }) {
   setMicState("busy");
   let result;
   try {
-    result = await parseText(text);
+    result = await parseText(text, language);
   } catch (err) {
     setMicState("idle");
     toast(err.message, 4000);
@@ -442,7 +590,11 @@ async function understand(text, { voice, id }) {
     return;
   }
   showLive("");
+  if (result.ai_note) toast(result.ai_note, 5000);
   openCard(result.entries[0], text, lang);
+  card.voice = voice;
+  card.queue = result.entries.slice(1);   // "Ramesh ko 500 aur Suresh ko 300": one card each
+  if (card.queue.length && !result.ai_note) toast(`Heard ${result.entries.length} entries. Check them one by one.`, 3500);
   if (voice && voiceFlowOn()) {
     runVoiceConfirm(id);
   } else {
@@ -450,12 +602,12 @@ async function understand(text, { voice, id }) {
   }
 }
 
-const voiceFlowOn = () => Boolean(SR && synth && readBackOn());
+const voiceFlowOn = () => Boolean(voiceAvailable() && synth && readBackOn());
 
 /* ================================================================ confirm card */
 
 // mode "new": a fresh entry from voice or typing. mode "edit": an existing row from Home or Ledger.
-const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null };
+const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null, voice: false, queue: [] };
 
 const form = () => $("card-form");
 const currentType = () => $("f-type").value;
@@ -655,6 +807,7 @@ function openEdit(e) {
 
 function closeCard() {
   newFlow();
+  card.queue = [];
   $("card").hidden = true;
   document.body.classList.remove("sheet-open");
   setPill("");
@@ -883,6 +1036,7 @@ async function saveCard() {
     btn.textContent = saveLabel();
   }
   const lang = card.lang;
+  const { queue, voice, heard } = card;
   closeCard();
   if (editing) {
     toast("Changes saved ✓");
@@ -890,9 +1044,25 @@ async function saveCard() {
     $("type-input").value = "";
     showLive("");
     toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
+    refreshAfterChange();
+    if (queue.length) return openNextQueued(queue, voice, heard, lang);
     speak(T.saved[lang], lang);
+    return;
   }
   refreshAfterChange();
+}
+
+/** After saving one entry of a multi-entry sentence, show the next one. */
+async function openNextQueued(queue, voice, heard, lang) {
+  const id = newFlow();
+  if (voice) await speak(T.saved[lang], lang);
+  if (!alive(id)) return;
+  openCard(queue[0], heard, lang);
+  card.voice = voice;
+  card.queue = queue.slice(1);
+  toast(`Next entry (${queue.length} left)`, 2500);
+  if (voice && voiceFlowOn()) runVoiceConfirm(id);
+  else focusFirstMissing();
 }
 
 function saveEdit(entry) {
@@ -1038,7 +1208,7 @@ function goHome(ev) {
 
 function init() {
   ensureTradeList();
-  if (!SR) $("no-voice").hidden = false;
+  $("no-voice").hidden = voiceAvailable();
 
   $("mic-btn").addEventListener("click", onMicTap);
   $("type-form").addEventListener("submit", onTypeSubmit);
@@ -1053,7 +1223,7 @@ function init() {
   $("btn-save").addEventListener("click", saveCard);
   $("btn-cancel").addEventListener("click", closeCard);
   $("btn-fix").addEventListener("click", () => {
-    if (!SR) { showCardError("Voice works in Chrome. Edit the boxes instead."); return; }
+    if (!voiceAvailable()) { showCardError("Voice works in Chrome. Edit the boxes instead."); return; }
     showCardError("");
     fixByVoice(newFlow());
   });

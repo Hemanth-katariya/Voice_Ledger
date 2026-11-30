@@ -11,7 +11,21 @@ def _key(name: str) -> str:
     return value
 
 
+def _text(name: str, default: str) -> str:
+    return (os.environ.get(name) or "").strip() or default
+
+
 SARVAM_API_KEY = _key("SARVAM_API_KEY")
 GEMINI_API_KEY = _key("GEMINI_API_KEY")
-SITE_NAME = (os.environ.get("SITE_NAME") or "").strip() or "Demo Site"
-DB_PATH = (os.environ.get("DB_PATH") or "").strip() or "/data/ledger.db"
+SITE_NAME = _text("SITE_NAME", "Demo Site")
+DB_PATH = _text("DB_PATH", "/data/ledger.db")
+
+# Model names, checked against the Sarvam and Gemini docs on 30 Nov 2026.
+# Override them here if a provider renames or retires a model.
+SARVAM_STT_MODEL = _text("SARVAM_STT_MODEL", "saaras:v4")
+SARVAM_CHAT_MODEL = _text("SARVAM_CHAT_MODEL", "sarvam-105b")
+GEMINI_MODEL = _text("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# Seconds to wait for an AI service before falling back.
+AI_TIMEOUT = 8.0
+STT_TIMEOUT = 15.0

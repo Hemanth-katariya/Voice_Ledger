@@ -6,17 +6,16 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db
+from . import ai, config, db
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
     list_entries, load_people, save_entry, update_entry,
 )
-from .parser import parse
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -171,7 +170,27 @@ def parse_sentence(body: ParseIn):
     with db.get_conn() as conn:
         workers = load_people(conn, "workers")
         vendors = load_people(conn, "vendors")
-    return parse(text, body.language, workers=workers, vendors=vendors)
+    # Sarvam -> Gemini -> rules; with no keys this is the rule parser straight away.
+    return ai.smart_parse(text, body.language, workers, vendors)
+
+
+MAX_AUDIO_BYTES = 5 * 1024 * 1024   # about 30 s of speech is well under 1 MB
+
+
+@app.post("/api/transcribe")
+def transcribe(audio: UploadFile = File(...)):
+    """Recorded speech -> text with Sarvam. Needs SARVAM_API_KEY; the app uses browser speech without it."""
+    if not config.SARVAM_API_KEY:
+        raise HTTPException(status_code=400, detail="SARVAM_API_KEY not set. Using browser speech instead.")
+    data = audio.file.read(MAX_AUDIO_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="No audio was recorded. Please try again.")
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="That recording is too long. Say one entry at a time.")
+    try:
+        return ai.transcribe(data, audio.filename, audio.content_type)
+    except ai.AIError as err:
+        raise HTTPException(status_code=502, detail=str(err))
 
 
 class AttendanceRow(BaseModel):
