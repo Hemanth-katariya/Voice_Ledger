@@ -6,6 +6,19 @@ Built for the Scaler x Wispr Flow **"India Runs on Voice"** hackathon (theme: Li
 
 **Live demo:** https://65-2-57-111.sslip.io (open in Chrome; it runs in no-key mode with sample data).
 
+## A two-minute demo
+
+1. **Speak an entry** (Hindi, Telugu, English or a mix): *"Ramesh ko 500 advance diya"*. Watch the card fill, hear it read back, say *"haan"*.
+2. **Say something messy:** *"Raju ko 700 aur Suresh ko 300 advance"* gives two cards. *"chai pani"* with no amount makes the app ask *"Kitne rupaye?"* aloud. *"hello"* gets a polite *"Samjha nahi"* with examples, never a wrong entry.
+3. **Fix a mistake by voice:** *"nahi 600 tha"* changes the last entry, but only after a spoken yes. *"last entry delete karo"* does the same for delete.
+4. **Ask questions:** *"aaj kitna kharcha hua"*, *"is hafte kitna"*, *"cement pe kitna kharcha hua"*, *"Balaji ka kitna baaki hai"*.
+5. **The wage ledger:** *"Ramesh aaj aaya"*, *"Lakshmi aadha din"*, *"Ramesh ki dihadi 800 hai"*, then *"Ramesh ka hisaab"*: days × rate − advances − wages = what is still to pay.
+6. **Hands-free:** turn on "Keep listening after save" and speak five entries in a row, ending with *"bas"*.
+7. **Show the safety net:** a ₹40,000 bill for 10 bags of cement is flagged as too high; every edit keeps the old version; the CSV opens in Excel.
+8. **Switch the language** in Settings to Telugu or Hindi, and add the app to the home screen.
+
+Why voice wins here: the munshi's hands are dusty, the sun is bright, he speaks three languages in one sentence, and he cannot type on a phone mid-task. About 95% of 166 unscripted test sentences were understood with **no AI at all**, so the app keeps working with no internet key and no cloud model.
+
 ## The problem
 
 On most small and mid-size building sites, the munshi keeps the day's money in a pocket diary: advances to workers, cement and sand bought on credit, tractor hire, chai, cash received from the owner. Entries are written late, from memory, in mixed languages, and the owner only sees a total at the end of the week, if at all. Typing into an accounting app on a phone, in the sun, with dusty hands, does not happen.

@@ -832,6 +832,7 @@ def _parse_one(text: str, language: str | None = None,
 
     # Attendance: "aaj 5 mason aur 8 helper aaye"
     has_attendance_word = _any(tokens, L.ATTENDANCE)
+    counts = [(trade, count) for trade, count in counts if int(round(count)) > 0]   # "0 mason" is nobody
     if counts and (has_attendance_word or not amounts):
         entry = _blank_entry("attendance")
         merged: dict[str, int] = {}

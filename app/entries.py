@@ -5,6 +5,7 @@ It is used for saves now, and for AI parser output later.
 """
 
 import json
+import math
 import re
 import sqlite3
 from difflib import SequenceMatcher
@@ -50,7 +51,7 @@ def _number(value) -> float | None:
         n = float(str(value).replace(",", "").replace("₹", "").strip())
     except ValueError:
         return None
-    return n if n == n else None  # drop NaN
+    return n if math.isfinite(n) else None  # drop NaN and infinity
 
 
 def clean_entry(data: dict) -> dict:
@@ -96,6 +97,9 @@ def clean_entry(data: dict) -> dict:
         raise EntryError("Wages and shop payments are paid by cash or UPI, not udhaar.")
     out["payment"] = payment
 
+    for field in ("person", "vendor"):
+        if len(" ".join(str(data.get(field) or "").split())) > 80:
+            raise EntryError("That name is too long. Please check it.")
     out["person"] = clean_name(_text(data.get("person"), 80)) or None
     out["vendor"] = clean_name(_text(data.get("vendor"), 80)) or None
     out["item"] = _text(data.get("item"), 80)

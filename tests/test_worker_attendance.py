@@ -131,6 +131,24 @@ class SettlementTest(ApiBase):
         self.assertIn("ఇంకా ఇవ్వాల్సింది: 450", te)
 
 
+class SummaryTest(ApiBase):
+    def test_summary_names_who_came_and_who_is_to_be_paid(self):
+        text = self.client.get("/api/summary", params={"lang": "en"}).json()["text"]
+        self.assertIn("Came: Lakshmi, Ramesh, Suresh", text)
+        self.assertIn("Still to pay workers: ₹1,650 (Ramesh ₹1,100, Lakshmi ₹450, Suresh ₹100)", text)
+        hi = self.client.get("/api/summary", params={"lang": "hi"}).json()["text"]
+        self.assertIn("Mazdooron ko dena baaki: ₹1,650", hi)
+        te = self.client.get("/api/summary", params={"lang": "te"}).json()["text"]
+        self.assertIn("కార్మికులకు ఇంకా ఇవ్వాల్సింది: ₹1,650", te)
+
+    def test_a_past_day_does_not_show_todays_dues(self):
+        import datetime
+        yday = (datetime.date.fromisoformat(db.today_str()) - datetime.timedelta(days=1)).isoformat()
+        text = self.client.get("/api/summary", params={"date": yday, "lang": "en"}).json()["text"]
+        self.assertIn("Came: Lakshmi, Ramesh, Suresh", text)
+        self.assertNotIn("Still to pay workers", text)
+
+
 class MarkAttendanceTest(ApiBase):
     def mark(self, people, **extra):
         return self.client.post("/api/worker-attendance", json={"people": people, **extra})

@@ -10,6 +10,7 @@ URLs, logs or error messages.
 """
 
 import json
+import math
 import logging
 import re
 
@@ -235,7 +236,7 @@ def _num(value) -> float | None:
         n = float(str(value).replace(",", "").replace("₹", "").strip())
     except ValueError:
         return None
-    return n if n == n and n > 0 else None
+    return n if math.isfinite(n) and n > 0 else None
 
 
 def _str(value, limit: int = 80) -> str | None:

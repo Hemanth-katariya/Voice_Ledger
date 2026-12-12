@@ -16,7 +16,7 @@ L = {
         "received": "Cash received", "in_hand": "Cash in hand", "workers": "Workers present",
         "owed": "Udhaar owed to shops", "entries": "Entries", "none": "No entries.",
         "more": "…and {n} more", "upi": "UPI", "credit": "udhaar", "cash_in": "Cash received",
-        "footer": "Sent from Voice Ledger",
+        "footer": "Sent from Voice Ledger", "came": "Came", "to_pay": "Still to pay workers",
     },
     "hi": {
         "spent": "Kharcha", "material": "Material", "advance": "Advance", "expense": "Baaki kharcha",
@@ -24,7 +24,7 @@ L = {
         "received": "Cash mila", "in_hand": "Haath mein cash", "workers": "Mazdoor aaye",
         "owed": "Dukaanon ka udhaar", "entries": "Entries", "none": "Koi entry nahi.",
         "more": "…aur {n} entries", "upi": "UPI", "credit": "udhaar", "cash_in": "Cash mila",
-        "footer": "Voice Ledger se bheja",
+        "footer": "Voice Ledger se bheja", "came": "Aaye", "to_pay": "Mazdooron ko dena baaki",
     },
     "te": {
         "spent": "ఖర్చు", "material": "మెటీరియల్", "advance": "అడ్వాన్స్", "expense": "ఇతర ఖర్చులు",
@@ -32,7 +32,7 @@ L = {
         "received": "వచ్చిన క్యాష్", "in_hand": "చేతిలో క్యాష్", "workers": "వచ్చిన కార్మికులు",
         "owed": "షాపులకు బాకీ", "entries": "ఎంట్రీలు", "none": "ఎంట్రీలు లేవు.",
         "more": "…ఇంకా {n}", "upi": "UPI", "credit": "బాకీ", "cash_in": "వచ్చిన క్యాష్",
-        "footer": "Voice Ledger నుండి",
+        "footer": "Voice Ledger నుండి", "came": "వచ్చినవారు", "to_pay": "కార్మికులకు ఇంకా ఇవ్వాల్సింది",
     },
 }
 
@@ -92,6 +92,17 @@ def daily_summary(conn: sqlite3.Connection, day: str, lang: str) -> str:
         total = sum(x["count"] for x in trades)
         detail = ", ".join(f"{x['count']} {x['trade']}" for x in trades)
         lines.append(f"{t['workers']}: {total} ({detail})")
+    names = [r["name"] for r in conn.execute(
+        "SELECT w.name FROM worker_attendance a JOIN workers w ON w.id = a.worker_id "
+        "WHERE a.date = ? ORDER BY w.name", (day,))]
+    if names:
+        lines.append(f"{t['came']}: {', '.join(names)}")
+    if day == db.today_str():                     # what is still to pay is as of now, so only for today
+        due = sorted((w for w in reports.worker_advances(conn, day) if (w["due"] or 0) > 0),
+                     key=lambda w: -w["due"])
+        if due:
+            detail = ", ".join(f"{w['name']} {rs(w['due'])}" for w in due[:5])
+            lines.append(f"{t['to_pay']}: {rs(sum(w['due'] for w in due))} ({detail})")
     if owing:
         detail = ", ".join(f"{v['name']} {rs(v['owed'])}" for v in owing[:5])
         lines.append(f"{t['owed']}: {rs(sum(v['owed'] for v in owing))} ({detail})")
