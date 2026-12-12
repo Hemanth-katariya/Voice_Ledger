@@ -68,7 +68,36 @@ def tokenize(text: str) -> list[Token]:
                     raw, key = suffix, suffix
                     break
         tokens.append(Token(raw=raw, key=key))
-    return tokens
+    return _english_ear(tokens)
+
+
+def _english_ear(tokens: list[Token]) -> list[Token]:
+    """Undo what Chrome set to English does to spoken Hindi: "Rameshco Pancho Dia" ->
+    "Ramesh ko paanch sau diya". Only Roman words change; names keep their spelling."""
+    out: list[Token] = []
+    for t in tokens:
+        key = t.key
+        if not key.isascii():
+            out.append(t)
+            continue
+        if key in L.EAR_FIX:
+            words = L.EAR_FIX[key].split()
+            out.extend(Token(raw=w, key=w) for w in words)
+            continue
+        if (key in L.HUNDRED_AFTER_NUM and out
+                and ((_NUMBER_RE.match(out[-1].key) and float(out[-1].key) < 100)
+                     or out[-1].key in L.NUM_SMALL)):
+            out.append(Token(raw="sau", key="sau"))     # "do so" = 200
+            continue
+        # "Rameshco", "Sureshko": a name with "ko" glued on
+        if (len(key) >= 5 and key[-2:] in ("ko", "co") and key.isalpha()
+                and key not in L.ALL_KEYWORDS and key not in L.KO_PRONOUN):
+            stem = t.raw[:-2]
+            out.append(Token(raw=stem, key=L.norm(stem)))
+            out.append(Token(raw="ko", key="ko"))
+            continue
+        out.append(t)
+    return out
 
 
 def _find(key: str, table):

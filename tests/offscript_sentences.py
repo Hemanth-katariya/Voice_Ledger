@@ -493,3 +493,13 @@ one(C, "sariya 2 quintal 13000 udhaar", "material", 13000, item="steel rod", qua
     payment="credit", missing=["vendor"])
 one(C, "Balaji se 2 trolley ret aayi 5000", "material", 5000, item="sand", quantity=2, vendor="Balaji Traders")
 add(C, "aaj 5 mason aaye", entries=[entry("attendance", attendance=[{"trade": "mason", "count": 5}])])
+
+# ---------------------------------------------------------------- Hindi heard by Chrome set to English
+C = "english_ear"
+one(C, "Rameshco Pancho Dia", "advance", 500, lang="en", person="Ramesh", missing=["type"])
+one(C, "Ramesh co 500 dia", "advance", 500, lang="en", person="Ramesh", missing=["type"])
+one(C, "Suresh co do so rupiya dia advance", "advance", 200, lang="en", person="Suresh")
+one(C, "Rameshko 2 hazard mazdoori", "wage", 2000, lang="en", person="Ramesh")
+one(C, "sir se 20 hazard mila", "cash_in", 20000, lang="en")
+one(C, "Lakshmi co teen so dia", "advance", 300, lang="en", person="Lakshmi", missing=["type"])
+one(C, "cement 3 bag 1200 so", "material", 1200, lang="en", item="cement", quantity=3, missing=["vendor"])

@@ -417,6 +417,25 @@ HINDI_ROMAN_HINTS = ["ko", "se", "diya", "diye", "mein", "ka", "ki", "ke", "hai"
 # ---------------------------------------------------------------- lookups
 # Built once from the lists above: normalised word -> value.
 
+# Chrome set to English hears spoken Hindi as English-looking words:
+# "Ramesh ko paanch sau diya" -> "Rameshco Pancho Dia". Each such word -> what was said.
+ENGLISH_EAR_FIXES = {
+    "co": "ko", "coh": "ko", "kho": "ko",
+    "dia": "diya", "dea": "diya", "dya": "diya", "deya": "diya", "diyaa": "diya",
+    "die": "diye", "dye": "diye", "diey": "diye",
+    "pancho": "paanch sau", "panchso": "paanch sau", "punchso": "paanch sau",
+    "punch": "paanch", "paunch": "paanch",
+    "hazard": "hazaar", "hazards": "hazaar", "hazara": "hazaar", "hazare": "hazaar",
+    "rupiya": "rupaye", "rupya": "rupaye", "rupaiya": "rupaye", "rupay": "rupaye",
+    "udaar": "udhaar", "odhar": "udhaar",
+}
+# "so" after a number is "sau" (hundred): "do so" = 200. Elsewhere it stays a filler.
+HUNDRED_AFTER_NUMBER = ["so", "sow", "saw", "sou", "sao"]
+# Words ending in "ko" that are not a name glued to "ko" ("Rameshko" -> "Ramesh ko")
+KO_PRONOUNS = ["unko", "inko", "usko", "isko", "sabko", "mujhko", "humko", "hamko", "tumko",
+               "kisko", "kinko", "jisko", "jinko", "aapko", "apko", "unhko", "tobacco", "disco"]
+
+
 def _rev(groups) -> dict:
     out = {}
     for value, words in groups.items():
@@ -476,6 +495,9 @@ TOPIC_CASH = _set(TOPIC_CASH_WORDS)
 YESTERDAY = _set(YESTERDAY_WORDS)
 
 KO = _set(PARTICLE_KO)
+EAR_FIX = {norm(k): v for k, v in ENGLISH_EAR_FIXES.items()}
+HUNDRED_AFTER_NUM = _set(HUNDRED_AFTER_NUMBER)
+KO_PRONOUN = _set(KO_PRONOUNS)
 KO_TE_ROMAN = _set(PARTICLE_KO_TE_ROMAN)
 SE = _set(PARTICLE_SE)
 KA = _set(PARTICLE_KA)
