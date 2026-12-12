@@ -447,6 +447,8 @@ body.sheet-open { overflow: hidden; }
 .answer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* ---------------------------------------------------------------- people, summary, settings */
+.first-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.first-hint .btn { min-height: 48px; }
 .export-link { display: flex; align-items: center; justify-content: center; text-decoration: none; margin: 8px 0; }
 .rate-form { display: flex; gap: 8px; margin: 6px 0 4px; }
 .rate-form input {

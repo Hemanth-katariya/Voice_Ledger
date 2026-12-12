@@ -130,6 +130,26 @@ const T_WORKER = {
   yesRate: { hi: "Haan, rakho", en: "Yes, set it", te: "అవును, పెట్టు" },
 };
 
+// A short tip on the home screen until the first entry is saved (or the munshi taps OK)
+const T_HINT = {
+  hi: "Mic dabaiye aur boliye: Ramesh ko 500 advance diya",
+  en: "Tap the mic and say: Ramesh ko 500 advance diya",
+  te: "మైక్ నొక్కి చెప్పండి: రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను",
+};
+function showFirstHint() {
+  const seen = localStorage.getItem("hintSeen") === "yes";
+  $("first-hint").hidden = seen;
+  if (!seen) $("first-hint-text").textContent = T_HINT[langCode(speechLang())];
+}
+function hideFirstHint() {
+  try { localStorage.setItem("hintSeen", "yes"); } catch { /* ignore */ }
+  $("first-hint").hidden = true;
+}
+/** A short buzz on save, where the phone supports it. */
+function buzz() {
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch { /* not supported */ }
+}
+
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
   "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
@@ -1498,6 +1518,8 @@ async function saveCard() {
         heard_as: card.parsed,
       });
       rememberSaved(saved);
+      buzz();
+      hideFirstHint();
     }
   } catch (err) {
     setPill("");
@@ -1980,6 +2002,8 @@ function init() {
   ensureTradeList();
   $("no-voice").hidden = voiceAvailable();
 
+  showFirstHint();
+  $("first-hint-close").addEventListener("click", hideFirstHint);
   $("mic-btn").addEventListener("click", onMicTap);
   $("type-form").addEventListener("submit", onTypeSubmit);
 
