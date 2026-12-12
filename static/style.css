@@ -121,6 +121,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .badge-upi { color: #1f4fbf; }
 .badge-credit { color: var(--amber); }
+.badge-edited { color: var(--ink-2); }
+.history { margin: 6px 0; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); }
+.history-title { margin: 0 0 4px; font-weight: 800; font-size: 18px; }
+.history ul { margin: 0; padding-left: 20px; }
+.history li { font-size: 18px; font-weight: 600; line-height: 1.4; }
 .empty { font-size: 18px; font-weight: 600; margin: 0; }
 
 /* Status line */

@@ -79,6 +79,18 @@ CREATE TABLE IF NOT EXISTS worker_attendance (
 
 CREATE INDEX IF NOT EXISTS idx_worker_attendance_date ON worker_attendance(date);
 
+-- What an entry looked like before every edit or delete, so nothing said is ever lost.
+CREATE TABLE IF NOT EXISTS entry_history (
+    id         INTEGER PRIMARY KEY,
+    entry_id   INTEGER NOT NULL,
+    source     TEXT NOT NULL DEFAULT 'entry' CHECK (source IN ('entry', 'attendance')),
+    kind       TEXT NOT NULL CHECK (kind IN ('edit', 'delete')),
+    changed_at TEXT NOT NULL,
+    old_row    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_entry_history_entry ON entry_history(source, entry_id);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

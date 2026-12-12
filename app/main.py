@@ -15,7 +15,8 @@ from . import ai, answers, config, db, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
-    _find_or_create, list_entries, load_people, save_entry, save_warnings, update_entry,
+    ATTENDANCE_FIELDS, _find_or_create, changed, fetch_entry, history_for, list_entries, load_people,
+    record_history, save_entry, save_warnings, update_entry,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -280,18 +281,32 @@ def edit_entry(entry_id: int, body: EntryIn):
         if not old:
             raise HTTPException(status_code=404, detail="That entry was not found. It may have been deleted.")
         day = _check_date(new_date) if new_date else old["date"]
+        before = fetch_entry(conn, entry_id)
         try:
-            return update_entry(conn, entry_id, entry, day)
+            updated = update_entry(conn, entry_id, entry, day)
         except EntryError as err:
             raise HTTPException(status_code=422, detail=str(err))
+        if before and updated and changed(before, updated):
+            record_history(conn, entry_id, "edit", before)
+        return updated
 
 
 @app.delete("/api/entries/{entry_id}", status_code=204)
 def delete_entry(entry_id: int):
     with db.get_conn() as conn:
+        before = fetch_entry(conn, entry_id)
         if conn.execute("DELETE FROM entries WHERE id = ?", (entry_id,)).rowcount == 0:
             raise HTTPException(status_code=404, detail="That entry was not found. It may have been deleted.")
+        if before:
+            record_history(conn, entry_id, "delete", before)
     return Response(status_code=204)
+
+
+@app.get("/api/entries/{entry_id}/history")
+def entry_history(entry_id: int):
+    """Earlier versions of one entry (before each edit, and before it was deleted), newest first."""
+    with db.get_conn() as conn:
+        return history_for(conn, entry_id)
 
 
 class AttendanceIn(BaseModel):
@@ -315,15 +330,27 @@ def edit_attendance(row_id: int, body: AttendanceIn):
             "UPDATE attendance SET date = ?, trade = ?, count = ? WHERE id = ?",
             (day, row["trade"], row["count"], row_id),
         )
-        return fetch_attendance(conn, row_id)
+        updated = fetch_attendance(conn, row_id)
+        if changed(old, updated, ATTENDANCE_FIELDS):
+            record_history(conn, row_id, "edit", old, source="attendance")
+        return updated
 
 
 @app.delete("/api/attendance/{row_id}", status_code=204)
 def delete_attendance(row_id: int):
     with db.get_conn() as conn:
+        before = fetch_attendance(conn, row_id)
         if conn.execute("DELETE FROM attendance WHERE id = ?", (row_id,)).rowcount == 0:
             raise HTTPException(status_code=404, detail="That attendance record was not found.")
+        if before:
+            record_history(conn, row_id, "delete", before, source="attendance")
     return Response(status_code=204)
+
+
+@app.get("/api/attendance/{row_id}/history")
+def attendance_history(row_id: int):
+    with db.get_conn() as conn:
+        return history_for(conn, row_id, source="attendance")
 
 
 # ---------------------------------------------------------------- people, summary, settings

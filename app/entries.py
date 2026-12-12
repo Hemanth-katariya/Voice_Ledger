@@ -209,6 +209,43 @@ def update_entry(conn: sqlite3.Connection, entry_id: int, entry: dict, date: str
     return fetch_entry(conn, entry_id)
 
 
+# ---------------------------------------------------------------- audit trail
+
+TRACKED_FIELDS = ("date", "type", "amount", "person", "vendor", "item", "quantity", "unit",
+                  "category", "payment", "note")
+ATTENDANCE_FIELDS = ("date", "trade", "count")
+
+
+def changed(old: dict, new: dict, fields=TRACKED_FIELDS) -> bool:
+    return any(old.get(f) != new.get(f) for f in fields)
+
+
+def record_history(conn: sqlite3.Connection, entry_id: int, kind: str, old: dict,
+                   source: str = "entry") -> None:
+    """Keep the old row as it was, with the time and the kind of change ('edit' or 'delete')."""
+    conn.execute(
+        "INSERT INTO entry_history (entry_id, source, kind, changed_at, old_row) VALUES (?, ?, ?, ?, ?)",
+        (entry_id, source, kind, db.now_ist().isoformat(timespec="seconds"),
+         json.dumps(old, ensure_ascii=False)),
+    )
+
+
+def history_for(conn: sqlite3.Connection, entry_id: int, source: str = "entry") -> list[dict]:
+    """Every earlier version of one entry, newest change first."""
+    return [
+        {"id": r["id"], "kind": r["kind"], "changed_at": r["changed_at"], "old": json.loads(r["old_row"])}
+        for r in conn.execute(
+            "SELECT id, kind, changed_at, old_row FROM entry_history WHERE source = ? AND entry_id = ? "
+            "ORDER BY id DESC", (source, entry_id))
+    ]
+
+
+def edit_counts(conn: sqlite3.Connection, source: str) -> dict[int, int]:
+    return {r["entry_id"]: r["n"] for r in conn.execute(
+        "SELECT entry_id, COUNT(*) AS n FROM entry_history WHERE source = ? AND kind = 'edit' "
+        "GROUP BY entry_id", (source,))}
+
+
 # ---------------------------------------------------------------- listing
 
 LIST_LIMIT = 500
@@ -281,7 +318,11 @@ def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to
 
     # Newest day first; within a day, timed entries newest first, attendance after them.
     rows.sort(key=lambda r: (r["date"], r["created_at"] or "", r["id"]), reverse=True)
-    return rows[:LIST_LIMIT]
+    rows = rows[:LIST_LIMIT]
+    counts = {"entry": edit_counts(conn, "entry"), "attendance": edit_counts(conn, "attendance")}
+    for r in rows:
+        r["edits"] = counts[r["kind"]].get(r["id"], 0)     # how many times it was changed
+    return rows
 
 
 # ---------------------------------------------------------------- attendance rows

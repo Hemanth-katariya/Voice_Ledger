@@ -267,11 +267,13 @@ function entryRow(e) {
   let amount;
   if (e.type === "attendance") {
     main.append(el("span", "entry-title", `Attendance · ${cap(e.trade)}`));
+    if (e.edits) meta.append(el("span", "badge badge-edited", "edited"));
     meta.append(document.createTextNode("Workers present"));
     amount = el("span", "entry-amount count", `${e.count} ${e.count === 1 ? "person" : "people"}`);
     btn.setAttribute("aria-label", `Attendance, ${e.count} ${e.trade}. Tap to edit.`);
   } else {
     main.append(el("span", "entry-title", entryTitle(e)));
+    if (e.edits) meta.append(el("span", "badge badge-edited", "edited"));
     if (e.payment === "upi") meta.append(el("span", "badge badge-upi", "UPI"));
     if (e.payment === "credit") meta.append(el("span", "badge badge-credit", "Udhaar"));
     if (e.type === "expense" && e.category && e.item) {
@@ -1187,6 +1189,29 @@ function setCardMode(mode, target = null) {
   $("f-type").querySelector('option[value="attendance"]').disabled = edit && !editingAttendance;
   $("att-add").hidden = editingAttendance;
   hideDeleteConfirm();
+  $("card-history").hidden = true;
+  if (edit) loadHistory(target);
+}
+
+/** The edit card lists what this entry looked like before each change. */
+async function loadHistory(target) {
+  const box = $("card-history");
+  try {
+    const path = target.kind === "attendance" ? "attendance" : "entries";
+    const rows = await api("GET", `/api/${path}/${target.id}/history`);
+    if (!rows.length || card.target !== target) return;
+    $("card-history-list").replaceChildren(...rows.map((h) => {
+      const when = `${shortDate(h.changed_at.slice(0, 10))}, ${formatTime(h.changed_at)}`;
+      const old = h.old;
+      const what = old.type === "attendance" || old.trade
+        ? `${old.count} ${old.trade}`
+        : `${entryTitle(old)} · ${rupees(old.amount)}`;
+      return el("li", null, `${when}: ${h.kind === "delete" ? "deleted" : "was"} ${what}`);
+    }));
+    box.hidden = false;
+  } catch {
+    box.hidden = true;               // the history is a bonus: never block editing
+  }
 }
 
 function showCard(heard) {
