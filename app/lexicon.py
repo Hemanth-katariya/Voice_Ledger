@@ -160,9 +160,9 @@ SHOP_NAME_WORDS = [
 
 # "Ramesh ne 300 liye": the name before "ne" took the money ...
 PARTICLE_NE = ["ne", "ने"]
-TOOK_VERBS = ["liye", "liya", "lia", "liyo", "le", "gaya", "gaye", "लिए", "लिये", "लिया", "ले", "गया"]
+TOOK_VERBS = ["liye", "liya", "lia", "liyo", "le", "gaya", "gaye", "maange", "maanga", "mange", "manga", "लिए", "लिये", "लिया", "ले", "गया"]
 # ... and "sir ne 20000 bheje": the name before "ne" gave money to the site.
-GAVE_VERBS = ["diye", "diya", "di", "de", "bheje", "bheja", "bhej",
+GAVE_VERBS = ["diye", "diya", "di", "de", "bheje", "bheja", "bhej", "transfer", "transferred", "transferd",
               "दिए", "दिये", "दिया", "दी", "भेजे", "भेजा"]
 
 # cash_in: "received" on its own, or a "got" verb together with a money word
@@ -206,7 +206,7 @@ UNITS = {
 }
 
 # expense: (category, item, words). Order matters: earlier rows win.
-TRANSPORT_HIRE_WORDS = ["bhada", "bhaada", "bhara", "bhaara", "kiraya", "kiraaya",
+TRANSPORT_HIRE_WORDS = ["bhada", "bhaada", "kiraya", "kiraaya",
                         "fare", "hire", "rent", "transport",
                         "भाड़ा", "भाडा", "किराया", "ट्रांसपोर्ट", "బాడుగ", "కిరాయి"]
 VEHICLES = {
@@ -273,14 +273,16 @@ QUESTION_WORDS = ["kitna", "kitne", "kitni", "kitnaa", "kitana", "how",
                   "कितना", "कितने", "कितनी", "ఎంత", "ఎన్ని", "entha", "enta", "enni"]
 # These make it a question only when the sentence has no amount
 QUESTION_WORDS_WEAK = ["kya", "batao", "bataiye", "bolo", "what", "tell",
-                       "क्या", "बताओ", "बताइए", "ఏమిటి", "చెప్పు"]
+                       "क्या", "बताओ", "बताइए", "ఏమిటి", "చెప్పు",
+                       "kaun", "kaunse", "kon", "who", "कौन", "ఎవరు"]
 
-TOPIC_DUE_WORDS = ["baaki", "baki", "udhaar", "udhar", "dena", "due", "owe", "owed",
+TOPIC_DUE_WORDS = ["baaki", "baki", "udhaar", "udhar", "dena", "due", "owe", "owed", "want", "wants", "payable",
                    "pending", "बाकी", "उधार", "देना", "బాకీ", "ఇవ్వాలి"]
 TOPIC_ATTENDANCE_WORDS = ["hazri", "haziri", "attendance", "हाजिरी", "హాజరు"]
 TOPIC_SPEND_WORDS = ["kharcha", "kharch", "kharche", "spent", "spend", "spending",
-                     "expense", "expenses", "खर्च", "खर्चा", "खर्चे", "ఖర్చు"]
-TOPIC_CASH_WORDS = ["cash", "paise", "paisa", "bacha", "bache", "bachi", "balance",
+                     "expense", "expenses", "खर्च", "खर्चा", "खर्चे", "ఖర్చు", "ఖర్చయింది", "ఖర్చైంది", "ఖర్చయ్యింది",
+                     "ఖర్చవుతుంది", "ఖర్చయ్యాయి"]
+TOPIC_CASH_WORDS = ["cash", "money", "paise", "paisa", "bacha", "bache", "bachi", "balance",
                     "haath", "hand", "galla", "कैश", "पैसे", "पैसा", "बचा", "बचे", "बची",
                     "हाथ", "गल्ला", "నగదు", "డబ్బు", "డబ్బులు", "మిగిలింది", "క్యాష్", "కాష్"]
 # In a question, these mean "yesterday" ("kal kitna kharcha hua")
@@ -327,6 +329,8 @@ QUESTION_TYPE_WORDS = {
     "material": ["material", "maal", "samaan", "saman", "सामान", "माल", "मटेरियल", "మెటీరియల్", "సరుకు"],
 }
 
+WHO_WORDS = ["kaun", "kaunse", "kon", "who", "कौन", "ఎవరు"]
+
 # ---------------------------------------------------------------- voice navigation
 # "ledger kholo", "settings", "summary bhejo", "WhatsApp pe bhejo"
 
@@ -368,7 +372,12 @@ EN_VENDOR_BEFORE = ["from"]                     # "cement from Balaji"
 
 # Dropped from names: "Ramesh bhai" -> Ramesh
 HONORIFICS = ["bhai", "bhaiya", "bhaiyya", "ji", "jee", "sahab", "saab", "saheb",
+              "wale", "wala", "walae", "wali", "वाले", "वाला", "वाली",   # "Sri Sai wale ko 2500 diye"
               "भाई", "भैया", "जी", "साहब", "garu", "gaaru", "గారు", "anna", "అన్న"]
+
+# "mistri ko 900 diye": a trade (not a name) is paid. The app asks who, and advance or wages.
+PAYEE_TRADE_WORDS = ["electrician", "plumber", "painter", "driver", "thekedar", "contractor", "welder", "tiler",
+                     "इलेक्ट्रीशियन", "प्लंबर", "पेंटर", "ड्राइवर", "ठेकेदार"]
 
 # Never part of a name
 STOPWORDS = [
@@ -385,7 +394,7 @@ STOPWORDS = [
     "अच्छा", "सुनो", "अरे", "हाँ", "हां", "यार", "देखो", "चलो", "ठीक", "मतलब",
     "आज", "कल", "अभी", "कुल", "टोटल", "सब", "मैंने", "हमने", "ने", "और", "दिया", "दिए",
     "दी", "दे", "लिया", "किया", "हुआ", "हुए", "है", "हैं", "था", "भी", "तो",
-    "ఈరోజు", "నేడు", "మొత్తం", "ఇచ్చాను", "ఇచ్చా", "మరియు", "లో",
+    "ఈరోజు", "నేడు", "మొత్తం", "ఇచ్చాను", "ఇచ్చా", "మరియు", "లో", "నేను", "నాకు", "మేము", "మేం",
 ]
 
 # Roman words that suggest the sentence is Hindi rather than English
@@ -470,6 +479,8 @@ EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 SPLIT = _set(SPLIT_WORDS)
+WHO = _set(WHO_WORDS)
+PAYEE_TRADE = _set(PAYEE_TRADE_WORDS)
 HALF_DAY = _set(HALF_DAY_WORDS)
 ABSENT = _set(ABSENT_WORDS)
 RATE = _set(RATE_WORDS)
@@ -512,5 +523,5 @@ ALL_KEYWORDS = (
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
     | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
     | frozenset(SCREEN_OF) | frozenset(SOFT_SCREEN_OF) | SHARE | WHATSAPP
-    | WEEK | DATE_WORD | MOST | HISAAB | frozenset(QUESTION_TYPE_OF) | HALF_DAY | ABSENT | RATE
+    | PAYEE_TRADE | WEEK | DATE_WORD | MOST | HISAAB | frozenset(QUESTION_TYPE_OF) | HALF_DAY | ABSENT | RATE
 )

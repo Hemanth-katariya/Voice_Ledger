@@ -15,6 +15,7 @@ const synth = window.speechSynthesis || null;
 // Spoken phrases. Hindi is in Roman script, which reads fine aloud.
 const T = {
   savePrompt: { hi: "Save karoon?", en: "Shall I save?", te: "సేవ్ చేయనా?" },
+  yesterday: { hi: "Kal ki entry.", en: "Yesterday's entry.", te: "నిన్నటి ఎంట్రీ." },
   saved: { hi: "Save ho gaya.", en: "Saved.", te: "సేవ్ అయింది." },
   fix: {
     hi: "Theek hai. Poori entry dobara boliye.",
@@ -1111,6 +1112,8 @@ function chooseType(type) {
 }
 
 function fillForm(entry) {
+  card.when = entry.when === "yesterday" ? "yesterday" : null;   // "kal ..." is saved on yesterday's date
+  $("card-when").hidden = !card.when;
   // What the app understood, before the munshi changes anything: a corrected spelling is learned from it.
   card.parsed = { person: entry.person || null, vendor: entry.vendor || null, item: entry.item || null };
   card.askType = (entry.missing || []).includes("type");
@@ -1455,7 +1458,8 @@ async function runVoiceConfirm(id) {
 }
 
 async function confirmByVoice(id) {
-  const prompt = readbackText(readForm(), card.lang) + " " + T.savePrompt[card.lang];
+  const prompt = (card.when ? T.yesterday[card.lang] + " " : "") + readbackText(readForm(), card.lang)
+    + " " + T.savePrompt[card.lang];
   for (let attempt = 0; attempt < 2; attempt++) {
     const answer = await speakThenListen(
       attempt === 0 ? prompt : T.savePrompt[card.lang], id, "Listening… say haan (yes) or nahi (no)",
@@ -1518,7 +1522,7 @@ async function saveCard() {
     } else {
       const payload = {
         ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed, checks: true,
-        heard_as: card.parsed, date: istToday(),
+        heard_as: card.parsed, date: card.when ? addDays(istToday(), -1) : istToday(),
       };
       let saved = null;
       try {
@@ -2092,6 +2096,7 @@ function init() {
   setInterval(flushPending, 20000);
   flushPending();
   $("first-hint-close").addEventListener("click", hideFirstHint);
+  $("card-when-today").addEventListener("click", () => { card.when = null; $("card-when").hidden = true; });
   $("mic-btn").addEventListener("click", onMicTap);
   $("type-form").addEventListener("submit", onTypeSubmit);
 

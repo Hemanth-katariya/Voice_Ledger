@@ -167,6 +167,7 @@ class QuestionIn(BaseModel):
     item: str | None = None
     type: str | None = None
     category: str | None = None
+    names: bool | None = None
 
 
 class AskIn(BaseModel):

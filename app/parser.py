@@ -113,6 +113,11 @@ def detect_language(text: str, tokens: list[Token], hint: str | None) -> str:
 
 # ---------------------------------------------------------------- numbers
 
+_TENS = {20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0}
+_ENGLISH_TENS = frozenset(L.norm(w) for w in ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"))
+_ENGLISH_UNITS = frozenset(L.norm(w) for w in ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"))
+
+
 def _num_kind(key: str, lang: str):
     if _NUMBER_RE.match(key):
         return "digit", float(key)
@@ -154,6 +159,7 @@ def _read_number(tokens: list[Token], start: int, lang: str) -> Span | None:
     current = None        # the part below the last big multiplier
     pending_mod = None    # saade / sava / paune waiting for its number
     last = None
+    last_val = None
     j = start
     while j < len(tokens):
         key = tokens[j].key
@@ -163,6 +169,12 @@ def _read_number(tokens: list[Token], start: int, lang: str) -> Span | None:
         if kind == "small" and key in L.NUM_AMBIGUOUS and not _ambiguous_is_number(tokens, j, lang):
             break
         if kind in ("digit", "small"):
+            if (kind == "small" and last == "small" and last_val in _TENS and val < 10
+                    and key in _ENGLISH_UNITS and tokens[j - 1].key in _ENGLISH_TENS):
+                current = (current or 0) + val      # "twenty five" is 25
+                last_val = val
+                j += 1
+                continue
             if last in ("digit", "small"):
                 break                     # "3 500" are two numbers
             v = val + (pending_mod or 0)
@@ -189,6 +201,7 @@ def _read_number(tokens: list[Token], start: int, lang: str) -> Span | None:
             total += base * val
             current = None
         last = kind
+        last_val = val
         j += 1
 
     if last == "mod":       # a dangling "saade" is not a number
@@ -498,6 +511,9 @@ def _is_question(text: str, tokens: list[Token], has_amount: bool) -> bool:
         return True
     if _any(tokens, L.MOST) and _any(tokens, L.TOPIC_SPEND):
         return True                              # "sabse zyada kharcha kis pe hua"
+    if (not has_amount and _any(tokens, L.TOPIC_SPEND)
+            and (_any(tokens, L.YESTERDAY) or _any(tokens, L.WEEK))):
+        return True                              # "kal ka kharcha", "pichle hafte ka kharcha"
     weak = "?" in text or any(t.key in L.QUESTION_WEAK for t in tokens)
     return weak and not has_amount
 
@@ -544,6 +560,8 @@ def _spend_target(tokens: list[Token]) -> dict:
 def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     name = None
     question = _parse_question_topic(tokens, workers, vendors)
+    if question["topic"] == "attendance_today" and _any(tokens, L.WHO):
+        question["names"] = True                 # "aaj kaun kaun aaya": say the names too
     if _any(tokens, L.YESTERDAY):
         question["day"] = "yesterday"
     elif _any(tokens, L.WEEK):
@@ -568,6 +586,10 @@ def _parse_question_topic(tokens: list[Token], workers, vendors) -> dict:
     known_worker = _known_name_in(tokens, workers)
     if _any(tokens, L.HISAAB) and known_worker:
         return {"topic": "worker_account", "name": known_worker}
+    if _any(tokens, L.HISAAB) and not known_worker:
+        shop = _known_name_in(tokens, vendors)
+        if shop:
+            return {"topic": "vendor_due", "name": shop}      # "Balaji ka kitna hisaab hai"
     if _any(tokens, L.ADVANCE) or (_any(tokens, L.WAGE) and not _any(tokens, L.TOPIC_SPEND)):
         topic = "worker_advance"               # the answer covers advances and wages
         name = _name_near(tokens, L.KO | L.KA, L.EN_PERSON)
@@ -593,6 +615,10 @@ def _parse_question_topic(tokens: list[Token], workers, vendors) -> dict:
         topic = "cash_in_hand"
     else:
         topic = "help"                           # "kya haal hai": say what can be asked
+    if topic == "help":
+        worker = _exact_worker_in(tokens, workers)
+        if worker:
+            return {"topic": "worker_account", "name": worker}    # "Ramesh kitna le chuka hai"
     return {"topic": topic, "name": name}
 
 
@@ -626,6 +652,8 @@ def party_kind(name: str | None, workers, vendors) -> str | None:
     A saved worker wins over a shop with a similar name."""
     if not name:
         return None
+    if exact_match(name, vendors):
+        return "vendor"                          # "Sri Sai" is a saved shop name, whatever it sounds like
     if match_name(name, workers or []):
         return "worker"
     if match_name(name, vendors or []) or is_shop_name(name):
@@ -684,6 +712,26 @@ def _says_something_ledger(tokens: list[Token], person: str | None, has_amount: 
     if _any(tokens, L.NE) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK)):
         return True                              # "Ramesh ne liye": the amount is asked next
     return bool(person) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK))
+
+
+def _exact_worker_in(tokens: list[Token], workers) -> str | None:
+    """A saved worker named exactly (no guessing at similar names): "Ramesh 500"."""
+    for t in tokens:
+        if _is_name_token(t.key):
+            match = exact_match(t.raw, workers or [])
+            if match:
+                return match["name"]
+    return None
+
+
+def _unnamed_payee(tokens: list[Token]) -> bool:
+    """"mistri ko 900 diye", "electrician ko 1500": someone is paid, but only a trade is said."""
+    for i, t in enumerate(tokens):
+        if t.key in L.KO and i > 0:
+            before = tokens[i - 1].key
+            if _find(before, L.TRADE_OF) is not None or before in L.PAYEE_TRADE:
+                return True
+    return False
 
 
 def _cash_or_upi(tokens: list[Token]) -> str:
@@ -757,9 +805,13 @@ def parse(text: str, language: str | None = None,
     the munshi taught us: {"cemnt": "cement"}."""
     text = apply_item_aliases((text or "").strip(), item_aliases)
     whole = _parse_one(text, language, workers, vendors)
+    result = whole
     if whole["kind"] == "entries" and len(whole["entries"]) == 1 and _SPLIT_RE.search(text):
-        return _split_sentence(text, whole, workers, vendors) or whole
-    return whole
+        result = _split_sentence(text, whole, workers, vendors) or whole
+    if result["kind"] == "entries" and any(t.key in L.YESTERDAY for t in tokenize(text)):
+        for e in result["entries"]:
+            e["when"] = "yesterday"          # "kal 3 mason aaye the": the app saves it on yesterday's date
+    return result
 
 
 def _parse_one(text: str, language: str | None = None,
@@ -794,11 +846,15 @@ def _parse_one(text: str, language: str | None = None,
     command = _parse_command(tokens, amounts, counts, person, workers, text)
     if command:
         return _result("command", lang, command=command)
-    if not _says_something_ledger(tokens, person, bool(amounts)):
+    payee = not person and _unnamed_payee(tokens)          # a trade is paid, no name said
+    if (not person and not payee and amounts
+            and not _says_something_ledger(tokens, None, True)):
+        person = _exact_worker_in(tokens, workers)         # "Ramesh 500": ask advance or wages
+    if not _says_something_ledger(tokens, person or payee, bool(amounts)):
         # "hello", "Ramesh aaj nahi aaya": do not make a card. A bare number with no
         # word about what it was for ("one two", "500") is not enough either.
         gave = _any(tokens, L.GAVE) or _any(tokens, L.TOOK) or _any(tokens, L.GOT)
-        if not amounts or not (person or gave or any(marked for _, marked in amounts)):
+        if not amounts or not (person or payee or gave or any(marked for _, marked in amounts)):
             return _result("unclear", lang)
     giver = None
     if not person and _any(tokens, L.NE):
@@ -814,7 +870,7 @@ def _parse_one(text: str, language: str | None = None,
     if giver:
         entry_type = "cash_in"
     else:
-        entry_type = _entry_type(tokens, person, kind, bool(amounts))
+        entry_type = _entry_type(tokens, person or ("?" if payee else None), kind, bool(amounts))
     entry = _blank_entry(entry_type)
     entry["amount"] = _pick_amount(amounts)
     entry["payment"] = _payment(tokens)
@@ -824,7 +880,7 @@ def _parse_one(text: str, language: str | None = None,
         entry["quantity"], entry["unit"] = _clean_number(qty), unit
 
     if entry_type in ("advance", "wage"):
-        name = person or (named if kind == "worker" else None) or _known_name_in(tokens, workers)
+        name = person or (None if payee else (named if kind == "worker" else None) or _known_name_in(tokens, workers))
         match = match_name(name, workers or [])
         entry["person"] = match["name"] if match else name
         if not entry["person"]:

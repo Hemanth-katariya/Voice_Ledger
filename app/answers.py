@@ -195,6 +195,11 @@ T = {
         "en": "{name}: worked {days} days, advance {adv} rupees, wages {wages} rupees. The daily rate is not set yet.",
         "te": "{name}: {days} రోజులు పని చేశారు, అడ్వాన్స్ {adv} రూపాయలు, కూలి {wages} రూపాయలు. రోజు కూలి ఇంకా సెట్ చేయలేదు.",
     },
+    "att_names": {
+        "hi": " Naam: {names}.",
+        "en": " Marked present: {names}.",
+        "te": " పేర్లు: {names}.",
+    },
     "bad_date": {
         "hi": "Woh tarikh samajh nahi aayi.",
         "en": "I could not work out that date.",
@@ -395,7 +400,13 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         if not total:
             return _out(topic, _say("att_none", lang, **dw), date=day, total=0, by_trade=[])
         listing = ", ".join(f"{t['count']} {t['trade']}" for t in trades)
-        return _out(topic, _say("att", lang, n=total, list=listing, **dw), date=day, total=total, by_trade=trades)
+        text_out = _say("att", lang, n=total, list=listing, **dw)
+        names = [r["name"] for r in conn.execute(
+            "SELECT w.name FROM worker_attendance a JOIN workers w ON w.id = a.worker_id "
+            "WHERE a.date = ? ORDER BY w.name", (day,))]
+        if names and question.get("names"):
+            text_out += _say("att_names", lang, names=", ".join(names))
+        return _out(topic, text_out, date=day, total=total, by_trade=trades, names=names)
 
     return _out("help", _say("help", lang))
 

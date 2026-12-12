@@ -457,6 +457,14 @@
   "hi": "Phone mein save ho gaya. Internet aate hi bhej diya jaayega.",
   "te": "ఫోన్‌లో సేవ్ అయింది. ఇంటర్నెట్ రాగానే పంపబడుతుంది."
  },
+ "📅 This will be saved on yesterday's date.": {
+  "hi": "📅 Yeh kal ki tareekh par save hoga.",
+  "te": "📅 ఇది నిన్నటి తేదీపై సేవ్ అవుతుంది."
+ },
+ "Use today": {
+  "hi": "Aaj ki karo",
+  "te": "ఈరోజుకు మార్చు"
+ },
  "Advance": {
   "hi": "Advance",
   "te": "అడ్వాన్స్"
