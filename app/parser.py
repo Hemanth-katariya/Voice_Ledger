@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from . import lexicon as L
 from .names import clean_name, match_name
 
-ENTRY_TYPES = ("advance", "material", "expense", "cash_in", "attendance")
+ENTRY_TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
 QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
 
 _DIGIT_MAP = {ord(c): str(i) for i, c in enumerate("०१२३४५६७८९")}
@@ -287,7 +287,9 @@ def _classify_spans(tokens: list[Token], spans: list[Span]):
         before = tokens[s.start - 1].key if s.start > 0 else None
         unit = _find(after, L.UNIT_OF) if after else None
         trade = _find(after, L.TRADE_OF) if after else None
-        if unit:
+        if after and _find(after, L.WAGE) is not None:
+            amounts.append((s.value, True))    # "500 मजदूरी" is money, not 500 labourers
+        elif unit:
             quantities.append((s.value, unit))
         elif trade:
             counts.append((trade, s.value))
@@ -353,8 +355,8 @@ def _known_name_in(tokens: list[Token], records) -> str | None:
 
 def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     name = None
-    if _any(tokens, L.ADVANCE):
-        topic = "worker_advance"
+    if _any(tokens, L.ADVANCE) or (_any(tokens, L.WAGE) and not _any(tokens, L.TOPIC_SPEND)):
+        topic = "worker_advance"               # the answer covers advances and wages
         name = _name_near(tokens, L.KO | L.KA, L.EN_PERSON)
         match = match_name(name, workers or [])
         name = match["name"] if match else (name or _known_name_in(tokens, workers))
@@ -397,14 +399,44 @@ def _expense_details(tokens: list[Token]):
     return None
 
 
-def _entry_type(tokens: list[Token], person: str | None) -> str:
+def is_shop_name(name: str | None) -> bool:
+    """"Balaji Traders", "Gupta Hardware": a word in the name says it is a shop."""
+    return bool(name) and any(L.norm(w) in L.SHOP_NAME for w in name.split())
+
+
+def party_kind(name: str | None, workers, vendors) -> str | None:
+    """Is a spoken name a 'worker' or a 'vendor'? None if it is new and could be either.
+    A saved worker wins over a shop with a similar name."""
+    if not name:
+        return None
+    if match_name(name, workers or []):
+        return "worker"
+    if match_name(name, vendors or []) or is_shop_name(name):
+        return "vendor"
+    return None
+
+
+def purpose_said(tokens: list[Token]) -> bool:
+    """Did the speaker say whether money to a worker was an advance or wages?"""
+    return _any(tokens, L.ADVANCE) or _any(tokens, L.WAGE)
+
+
+def _entry_type(tokens: list[Token], person: str | None, kind: str | None) -> str:
     has_item = _any(tokens, L.ITEM_OF)
     has_advance = _any(tokens, L.ADVANCE)
+    has_wage = _any(tokens, L.WAGE)
     got_money = _any(tokens, L.GOT) and _any(tokens, L.MONEY)
-    if (_any(tokens, L.RECEIVED) or got_money) and not has_item and not has_advance:
+    if (_any(tokens, L.RECEIVED) or got_money) and not has_item and not has_advance and not has_wage:
         return "cash_in"
+    if kind == "vendor" and not has_item:
+        return "shop_payment"          # "Balaji ko 5000 diye": money to a shop pays off udhaar
+    if has_wage:
+        return "wage"                  # "Ramesh ko 500 mazdoori"
     if has_advance:
         return "advance"
+    if _any(tokens, L.SETTLE):
+        # "Balaji ka udhaar chukaya 5000"; "Ramesh ka hisaab clear" settles a worker's wages
+        return "wage" if kind == "worker" else "shop_payment"
     if _any(tokens, L.HIRE):
         return "expense"               # "cement ka bhada" is transport, not material
     if has_item:
@@ -414,8 +446,15 @@ def _entry_type(tokens: list[Token], person: str | None) -> str:
     if _any(tokens, L.UNIT_OF):
         return "material"
     if person:
-        return "advance"               # "dhai hazaar Ramesh ko UPI se"
+        # "Ramesh ko 500 diya": advance or wages? Not said, so the app asks.
+        # Advance is the starting choice ("dhai hazaar Ramesh ko UPI se").
+        return "advance"
     return "expense"
+
+
+def _cash_or_upi(tokens: list[Token]) -> str:
+    """Wages and shop payments are never on udhaar: "udhaar chukaya" means paying it off."""
+    return "upi" if _any(tokens, L.UPI) else "cash"
 
 
 def parse(text: str, language: str | None = None,
@@ -447,7 +486,21 @@ def parse(text: str, language: str | None = None,
 
     ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
     person = _name_near(tokens, ko, L.EN_PERSON)
-    entry_type = _entry_type(tokens, person)
+    giver = None
+    if not person and _any(tokens, L.NE):
+        before_ne = _name_near(tokens, L.NE)
+        if before_ne and _any(tokens, L.TOOK):
+            person = before_ne                 # "Ramesh ne 300 liye": Ramesh took the money
+        elif before_ne and _any(tokens, L.GAVE):
+            giver = before_ne                  # "sir ne 20000 bheje": money came to the site
+    # The name the money is about: "Ramesh ko ..." or "Balaji ka udhaar ..."
+    named = person or _name_near(tokens, L.KA)
+    kind = party_kind(named, workers, vendors)
+
+    if giver:
+        entry_type = "cash_in"
+    else:
+        entry_type = _entry_type(tokens, person, kind)
     entry = _blank_entry(entry_type)
     entry["amount"] = _pick_amount(amounts)
     entry["payment"] = _payment(tokens)
@@ -456,16 +509,30 @@ def parse(text: str, language: str | None = None,
         qty, unit = quantities[0]
         entry["quantity"], entry["unit"] = _clean_number(qty), unit
 
-    if entry_type == "advance":
-        match = match_name(person, workers or [])
-        entry["person"] = match["name"] if match else person
+    if entry_type in ("advance", "wage"):
+        name = person or (named if kind == "worker" else None) or _known_name_in(tokens, workers)
+        match = match_name(name, workers or [])
+        entry["person"] = match["name"] if match else name
         if not entry["person"]:
             entry["missing"].append("person")
+        if entry_type == "wage":
+            entry["payment"] = _cash_or_upi(tokens)
+        elif not purpose_said(tokens):
+            entry["missing"].append("type")    # app asks "Advance ya mazdoori?"
+    elif entry_type == "shop_payment":
+        vendor = (named if kind == "vendor" else None) \
+            or _name_near(tokens, L.KO | L.KA | L.SE, L.EN_PERSON | L.EN_VENDOR) \
+            or _known_name_in(tokens, vendors)
+        match = match_name(vendor, vendors or [])
+        entry["vendor"] = match["name"] if match else vendor
+        entry["payment"] = _cash_or_upi(tokens)
+        if not entry["vendor"]:
+            entry["missing"].append("vendor")
     elif entry_type == "material":
         entry["item"] = _first(tokens, L.ITEM_OF)
         if not entry["unit"]:
             entry["unit"] = _first(tokens, L.UNIT_OF)
-        vendor = _name_near(tokens, L.SE, L.EN_VENDOR)
+        vendor = _name_near(tokens, L.SE, L.EN_VENDOR) or (named if kind == "vendor" else None)
         match = match_name(vendor, vendors or [])
         entry["vendor"] = match["name"] if match else vendor
         if not entry["vendor"]:
@@ -473,7 +540,7 @@ def parse(text: str, language: str | None = None,
     elif entry_type == "expense":
         entry["category"], entry["item"] = _expense_details(tokens) or ("other", None)
     elif entry_type == "cash_in":
-        source = _name_near(tokens, L.SE, L.EN_VENDOR)
+        source = _name_near(tokens, L.SE, L.EN_VENDOR) or giver
         if source:
             entry["note"] = f"From {source}"
 

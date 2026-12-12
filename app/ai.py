@@ -17,9 +17,9 @@ import httpx
 
 from . import config
 from . import lexicon as L
-from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, TYPES, missing_fields
+from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, PERSON_TYPES, TYPES, missing_fields
 from .names import clean_name, match_name
-from .parser import detect_language, find_numbers, parse, tokenize
+from .parser import detect_language, find_numbers, parse, party_kind, purpose_said, tokenize
 
 log = logging.getLogger("voice_ledger.ai")
 
@@ -53,7 +53,7 @@ Reply with ONE JSON object and nothing else, in exactly this shape:
   "language": "hi" or "te" or "en",
   "entries": [
     {
-      "type": "advance" | "material" | "expense" | "cash_in" | "attendance",
+      "type": "advance" | "wage" | "material" | "expense" | "shop_payment" | "cash_in" | "attendance",
       "amount": whole rupees as a number, or null,
       "person": worker name or null,
       "vendor": shop name or null,
@@ -72,7 +72,11 @@ Reply with ONE JSON object and nothing else, in exactly this shape:
 
 Rules:
 - NEVER invent values. Anything not said is null. If no amount is said, amount is null.
-- advance: money given to a worker. person = the worker (the name before "ko" / "को" / "కి").
+- advance: money given to a worker ahead of wages. person = the worker (the name before "ko" / "को" / "కి").
+- wage: wages paid to a worker: mazdoori, majuri, dihadi, hafta, salary, tankhwah, మజదూరీ, కూలి, జీతం. person = the worker.
+  If money is given to a worker and the sentence says neither advance nor wages, use "advance" (the app asks).
+- shop_payment: money paid to a shop to clear udhaar, e.g. "Balaji ko 5000 diye", "Balaji ka udhaar chukaya".
+  vendor = the shop. payment is "cash" or "upi", never "credit". Money given to a known shop is shop_payment, not advance.
 - material: building material bought: cement, sand (ret, balu, रेत), brick (eent), stone chips (gitti), steel rod (sariya).
   vendor = the shop it came from (the words before "se" / "से"). Unknown shop = null.
 - expense: other spending. tractor/auto/truck hire or bhada = transport; chai, khana, food = food; tools = tools; anything else = other.
@@ -247,8 +251,12 @@ def _known(name: str | None, records: list[dict]) -> str | None:
     return match["name"] if match else name
 
 
-def _clean_ai_entry(raw: dict, said_numbers: bool, workers, vendors) -> dict:
+def _clean_ai_entry(raw: dict, said_numbers: bool, workers, vendors, said_purpose: bool = True) -> dict:
     entry_type = raw.get("type") if raw.get("type") in TYPES else "expense"
+    if entry_type in PERSON_TYPES and party_kind(_str(raw.get("person")), workers, vendors) == "vendor":
+        # The model called a shop a worker ("Balaji ko 5000 diye"): it is a shop payment.
+        raw = {**raw, "type": "shop_payment", "vendor": raw.get("vendor") or raw.get("person")}
+        entry_type = "shop_payment"
     e = {
         "type": entry_type, "amount": None, "person": None, "vendor": None, "item": None,
         "quantity": None, "unit": None, "category": None, "payment": None,
@@ -270,10 +278,12 @@ def _clean_ai_entry(raw: dict, said_numbers: bool, workers, vendors) -> dict:
     amount = _num(raw.get("amount")) if said_numbers else None
     e["amount"] = int(round(amount)) if amount and amount <= MAX_AMOUNT else None
     e["payment"] = raw.get("payment") if raw.get("payment") in PAYMENTS else "cash"
+    if entry_type in ("wage", "shop_payment") and e["payment"] == "credit":
+        e["payment"] = "cash"                 # "udhaar chukaya" pays udhaar off
     e["note"] = _str(raw.get("note"), 200)
-    if entry_type == "advance":
+    if entry_type in PERSON_TYPES:
         e["person"] = _known(_str(raw.get("person")), workers)
-    if entry_type == "material":
+    if entry_type in ("material", "shop_payment"):
         e["vendor"] = _known(_str(raw.get("vendor")), vendors)
     if entry_type in ("material", "expense"):
         e["item"] = (_str(raw.get("item")) or "").lower() or None
@@ -284,6 +294,8 @@ def _clean_ai_entry(raw: dict, said_numbers: bool, workers, vendors) -> dict:
     if entry_type == "expense":
         e["category"] = raw.get("category") if raw.get("category") in CATEGORIES else "other"
     e["missing"] = missing_fields(e)
+    if entry_type in PERSON_TYPES and not said_purpose:
+        e["missing"].append("type")           # advance or wages was not said: ask, do not guess
     return e
 
 
@@ -315,8 +327,9 @@ def to_result(data: dict, text: str, language: str | None, workers, vendors, sou
     raw_entries = data.get("entries")
     if not isinstance(raw_entries, list):
         raise AIError(f"{label} returned no entries")
+    said_purpose = purpose_said(tokens)
     entries = [
-        _clean_ai_entry(r, said_numbers, workers, vendors)
+        _clean_ai_entry(r, said_numbers, workers, vendors, said_purpose)
         for r in raw_entries[:MAX_ENTRIES] if isinstance(r, dict)
     ]
     entries = [e for e in entries if e["type"] != "attendance" or e["attendance"]] or entries[:1]

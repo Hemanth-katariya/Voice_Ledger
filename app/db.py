@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS entries (
     site        TEXT NOT NULL,
     date        TEXT NOT NULL,
     created_at  TEXT NOT NULL,
-    type        TEXT NOT NULL CHECK (type IN ('advance', 'material', 'expense', 'cash_in')),
+    type        TEXT NOT NULL CHECK (type IN ('advance', 'wage', 'material', 'expense',
+                                              'shop_payment', 'cash_in')),
     amount      INTEGER NOT NULL,
     person_id   INTEGER REFERENCES workers(id),
     vendor_id   INTEGER REFERENCES vendors(id),
@@ -118,8 +119,26 @@ def get_conn():
 def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        _migrate_entry_types(conn)
         if _is_empty(conn):
             _seed(conn)
+
+
+def _migrate_entry_types(conn: sqlite3.Connection) -> None:
+    """Databases made before wages and shop payments existed only allow four types.
+    SQLite cannot change a CHECK, so copy the rows into a table with the new one."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'entries'").fetchone()
+    if not sql or "'wage'" in sql[0]:
+        return
+    start = SCHEMA.index("CREATE TABLE IF NOT EXISTS entries")
+    create = SCHEMA[start:SCHEMA.index(");", start) + 2]
+    conn.execute("ALTER TABLE entries RENAME TO entries_old")
+    conn.execute(create)
+    columns = ", ".join(r[1] for r in conn.execute("PRAGMA table_info(entries_old)"))
+    conn.execute(f"INSERT INTO entries ({columns}) SELECT {columns} FROM entries_old")
+    conn.execute("DROP TABLE entries_old")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_entries_date ON entries(date)")
+    conn.commit()
 
 
 def _is_empty(conn: sqlite3.Connection) -> bool:

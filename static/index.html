@@ -109,8 +109,10 @@
       <div class="chips" id="lf-type" role="group" aria-label="Type">
         <button type="button" class="chip" data-type="" aria-pressed="true">All</button>
         <button type="button" class="chip" data-type="advance" aria-pressed="false">🤝 Advance</button>
+        <button type="button" class="chip" data-type="wage" aria-pressed="false">💵 Wages</button>
         <button type="button" class="chip" data-type="material" aria-pressed="false">🧱 Material</button>
         <button type="button" class="chip" data-type="expense" aria-pressed="false">🧾 Expense</button>
+        <button type="button" class="chip" data-type="shop_payment" aria-pressed="false">🏪 Paid to shop</button>
         <button type="button" class="chip" data-type="cash_in" aria-pressed="false">💰 Cash in</button>
         <button type="button" class="chip" data-type="attendance" aria-pressed="false">👷 Attendance</button>
       </div>
@@ -238,29 +240,38 @@
           <input id="f-date" name="date" type="date">
         </div>
 
-        <div class="field">
+        <div class="field" data-field="type">
           <label for="f-type">Type</label>
           <select id="f-type" name="type">
             <option value="advance">🤝 Advance</option>
+            <option value="wage">💵 Wages</option>
             <option value="material">🧱 Material</option>
             <option value="expense">🧾 Expense</option>
+            <option value="shop_payment">🏪 Paid to shop (udhaar)</option>
             <option value="cash_in">💰 Cash received</option>
             <option value="attendance">👷 Attendance</option>
           </select>
+          <div id="type-ask" class="type-ask" hidden>
+            <p>Advance or wages? <span lang="hi">(Advance ya mazdoori?)</span></p>
+            <div class="type-ask-btns">
+              <button type="button" id="type-ask-advance" class="btn btn-light">🤝 Advance</button>
+              <button type="button" id="type-ask-wage" class="btn btn-light">💵 Wages</button>
+            </div>
+          </div>
         </div>
 
-        <div class="field" data-for="advance material expense cash_in" data-field="amount">
+        <div class="field" data-for="advance wage material expense shop_payment cash_in" data-field="amount">
           <label for="f-amount">Amount (₹)</label>
           <input id="f-amount" name="amount" type="text" inputmode="numeric" placeholder="0">
         </div>
 
-        <div class="field" data-for="advance" data-field="person">
-          <label for="f-person">Given to</label>
+        <div class="field" data-for="advance wage" data-field="person">
+          <label for="f-person" id="f-person-label">Given to</label>
           <input id="f-person" name="person" type="text" placeholder="Worker name">
         </div>
 
-        <div class="field" data-for="material" data-field="vendor">
-          <label for="f-vendor">From shop</label>
+        <div class="field" data-for="material shop_payment" data-field="vendor">
+          <label for="f-vendor" id="f-vendor-label">From shop</label>
           <input id="f-vendor" name="vendor" type="text" placeholder="Shop / vendor name">
         </div>
 
@@ -299,7 +310,7 @@
           </select>
         </div>
 
-        <div class="field" data-for="advance material expense cash_in">
+        <div class="field" data-for="advance wage material expense shop_payment cash_in">
           <span class="label">Paid by</span>
           <div class="segmented" role="radiogroup" aria-label="Paid by">
             <label><input type="radio" name="payment" value="cash"><span>Cash</span></label>

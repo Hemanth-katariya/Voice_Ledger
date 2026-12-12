@@ -322,24 +322,25 @@ def delete_attendance(row_id: int):
 
 @app.get("/api/workers")
 def workers():
-    """Workers with total advances and days present (days their trade was on site)."""
+    """Workers with total advances, wages paid and days present (days their trade was on site)."""
     with db.get_conn() as conn:
         rows = reports.worker_advances(conn, db.today_str())
     return [
         {"id": r["id"], "name": r["name"], "trade": r["trade"], "total_advance": r["total"],
          "advance_today": r["today"], "advances": r["times"], "last_advance": r["last_date"],
-         "days_present": r["days_present"]}
+         "total_wages": r["wages"], "days_present": r["days_present"]}
         for r in rows
     ]
 
 
 @app.get("/api/vendors")
 def vendors():
-    """Vendors with total bought and amount owed (material bought on udhaar)."""
+    """Vendors with total bought, paid back, and amount owed (udhaar minus payments)."""
     with db.get_conn() as conn:
         rows = reports.vendor_dues(conn)
     return [
         {"id": r["id"], "name": r["name"], "total_bought": r["bought"], "owed": r["owed"],
+         "paid": r["paid"],
          "purchases": r["purchases"], "last_purchase": r["last_date"]}
         for r in rows
     ]

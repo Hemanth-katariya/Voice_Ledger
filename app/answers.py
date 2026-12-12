@@ -45,9 +45,12 @@ T = {
         "te": "{Day} మొత్తం {total} రూపాయలు ఖర్చు అయింది.",
     },
     "spend_parts": {
-        "hi": {"material": "material {n}", "advance": "advance {n}", "expense": "baaki kharcha {n}"},
-        "en": {"material": "material {n}", "advance": "advances {n}", "expense": "other expenses {n}"},
-        "te": {"material": "మెటీరియల్ {n}", "advance": "అడ్వాన్స్ {n}", "expense": "ఇతర ఖర్చులు {n}"},
+        "hi": {"material": "material {n}", "wage": "mazdoori {n}", "advance": "advance {n}",
+               "expense": "baaki kharcha {n}"},
+        "en": {"material": "material {n}", "wage": "wages {n}", "advance": "advances {n}",
+               "expense": "other expenses {n}"},
+        "te": {"material": "మెటీరియల్ {n}", "wage": "కూలి {n}", "advance": "అడ్వాన్స్ {n}",
+               "expense": "ఇతర ఖర్చులు {n}"},
     },
     "spend_none": {
         "hi": "{Day} koi kharcha nahi likha gaya.",
@@ -73,6 +76,11 @@ T = {
         "hi": " Aaj {n} rupaye.",
         "en": " Today {n}.",
         "te": " ఈరోజు {n}.",
+    },
+    "adv_wages": {
+        "hi": " Mazdoori {n} rupaye di.",
+        "en": " Wages paid: {n} rupees.",
+        "te": " కూలి {n} రూపాయలు ఇచ్చారు.",
     },
     "adv_none": {
         "hi": "{name} ko abhi tak koi advance nahi diya.",
@@ -177,7 +185,7 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         if not total:
             return _out(topic, _say("spend_none", lang, **dw), date=day, total=0, by_type=parts)
         pieces = [T["spend_parts"][lang][k].format(n=inr(parts[k]))
-                  for k in ("material", "advance", "expense") if parts[k]]
+                  for k in ("material", "wage", "advance", "expense") if parts[k]]
         text_out = _say("spend", lang, total=inr(total), **dw)
         if len(pieces) > 1:
             text_out += " " + _cap(", ".join(pieces)) + "."
@@ -201,19 +209,22 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         if not match:
             return _out(topic, _say("no_worker", lang, name=name), name=name, found=False)
         row = next(r for r in rows if r["id"] == match["id"])
+        wages = _say("adv_wages", lang, n=inr(row["wages"])) if row["wages"] else ""
         if not row["total"]:
-            return _out(topic, _say("adv_none", lang, name=row["name"]), name=row["name"], found=True, total=0)
+            return _out(topic, _say("adv_none", lang, name=row["name"]) + wages,
+                        name=row["name"], found=True, total=0, wages=row["wages"])
         times = "once" if row["times"] == 1 else f"{row['times']} times"
         text_out = _say("adv", lang, name=row["name"], n=inr(row["total"]), k=row["times"], times=times)
         if row["today"]:
             text_out += _say("adv_today", lang, n=inr(row["today"]))
-        return _out(topic, text_out, name=row["name"], found=True, total=row["total"],
-                    times=row["times"], today=row["today"], last_date=row["last_date"])
+        return _out(topic, text_out + wages, name=row["name"], found=True, total=row["total"],
+                    times=row["times"], today=row["today"], last_date=row["last_date"],
+                    wages=row["wages"])
 
     if topic == "vendor_due":
         rows = reports.vendor_dues(conn)
         if not name:
-            owing = [r for r in rows if r["owed"]]
+            owing = [r for r in rows if r["owed"] > 0]
             if not owing:
                 return _out(topic, _say("due_all_none", lang), vendors=[])
             total = sum(r["owed"] for r in owing)
@@ -223,9 +234,10 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         if not match:
             return _out(topic, _say("no_vendor", lang, name=name), name=name, found=False)
         row = next(r for r in rows if r["id"] == match["id"])
-        key = "due" if row["owed"] else "due_none"
+        key = "due" if row["owed"] > 0 else "due_none"
         return _out(topic, _say(key, lang, name=row["name"], n=inr(row["owed"])),
-                    name=row["name"], found=True, owed=row["owed"], bought=row["bought"])
+                    name=row["name"], found=True, owed=row["owed"], bought=row["bought"],
+                    paid=row["paid"])
 
     if topic == "attendance_today":
         trades = reports.attendance_by_trade(conn, day)

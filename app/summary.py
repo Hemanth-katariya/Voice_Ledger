@@ -12,6 +12,7 @@ MAX_LINES = 30
 L = {
     "en": {
         "spent": "Spent", "material": "Material", "advance": "Advance", "expense": "Other",
+        "wage": "Wages", "shop_payment": "Paid to shop",
         "received": "Cash received", "in_hand": "Cash in hand", "workers": "Workers present",
         "owed": "Udhaar owed to shops", "entries": "Entries", "none": "No entries.",
         "more": "…and {n} more", "upi": "UPI", "credit": "udhaar", "cash_in": "Cash received",
@@ -19,6 +20,7 @@ L = {
     },
     "hi": {
         "spent": "Kharcha", "material": "Material", "advance": "Advance", "expense": "Baaki kharcha",
+        "wage": "Mazdoori", "shop_payment": "Udhaar chukaya",
         "received": "Cash mila", "in_hand": "Haath mein cash", "workers": "Mazdoor aaye",
         "owed": "Dukaanon ka udhaar", "entries": "Entries", "none": "Koi entry nahi.",
         "more": "…aur {n} entries", "upi": "UPI", "credit": "udhaar", "cash_in": "Cash mila",
@@ -26,6 +28,7 @@ L = {
     },
     "te": {
         "spent": "ఖర్చు", "material": "మెటీరియల్", "advance": "అడ్వాన్స్", "expense": "ఇతర ఖర్చులు",
+        "wage": "కూలి", "shop_payment": "షాపుకు చెల్లింపు",
         "received": "వచ్చిన క్యాష్", "in_hand": "చేతిలో క్యాష్", "workers": "వచ్చిన కార్మికులు",
         "owed": "షాపులకు బాకీ", "entries": "ఎంట్రీలు", "none": "ఎంట్రీలు లేవు.",
         "more": "…ఇంకా {n}", "upi": "UPI", "credit": "బాకీ", "cash_in": "వచ్చిన క్యాష్",
@@ -44,8 +47,10 @@ def _num(q) -> str:
 
 def entry_line(e: dict, lang: str) -> str:
     t = L[lang]
-    if e["type"] == "advance":
-        what = f"{t['advance']} – {e['person'] or '?'}"
+    if e["type"] in ("advance", "wage"):
+        what = f"{t[e['type']]} – {e['person'] or '?'}"
+    elif e["type"] == "shop_payment":
+        what = f"{t['shop_payment']} – {e['vendor'] or '?'}"
     elif e["type"] == "material":
         qty = f" {_num(e['quantity'])} {e['unit'] or ''}".rstrip() if e["quantity"] else ""
         what = f"{(e['item'] or 'material').capitalize()}{qty}"
@@ -71,13 +76,13 @@ def daily_summary(conn: sqlite3.Connection, day: str, lang: str) -> str:
         "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE date = ? AND type = 'cash_in'", (day,)
     ).fetchone()[0]
     trades = reports.attendance_by_trade(conn, day)
-    owing = [v for v in reports.vendor_dues(conn) if v["owed"]]
+    owing = [v for v in reports.vendor_dues(conn) if v["owed"] > 0]
     entries = [dict(r) for r in conn.execute(
         ENTRY_SELECT + " WHERE e.date = ? ORDER BY e.created_at, e.id", (day,))]
 
     lines = [f"*{name}* – {when}", ""]
     lines.append(f"*{t['spent']}: {rs(spent)}*")
-    split = [f"{t[k]} {rs(parts[k])}" for k in ("material", "advance", "expense") if parts[k]]
+    split = [f"{t[k]} {rs(parts[k])}" for k in ("material", "wage", "advance", "expense") if parts[k]]
     if split:
         lines.append("   " + " · ".join(split))
     if received:

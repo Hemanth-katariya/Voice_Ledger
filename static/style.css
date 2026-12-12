@@ -293,7 +293,12 @@ body.sheet-open { overflow: hidden; }
 }
 #f-amount { font-size: 26px; font-weight: 800; }
 
-.field.missing input[type="text"] { border: 3px solid var(--amber); background: #fff4d6; }
+.field.missing input[type="text"],
+.field.missing select { border: 3px solid var(--amber); background: #fff4d6; }
+.type-ask { margin-top: 10px; padding: 12px; border-radius: 12px; background: #fff4d6; border: 2px solid var(--amber); }
+.type-ask p { margin: 0 0 10px; font-weight: 700; }
+.type-ask-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.type-ask-btns .btn { min-height: 56px; font-size: 1.1rem; }
 .field.missing > label::after,
 .field.missing > .label::after {
   content: "  ← needed";

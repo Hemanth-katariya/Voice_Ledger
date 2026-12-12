@@ -4,7 +4,8 @@
 
 const LANGS = { "hi-IN": "Hindi", "te-IN": "Telugu", "en-IN": "English" };
 const LANG_BCP = { hi: "hi-IN", te: "te-IN", en: "en-IN" };
-const ICONS = { advance: "🤝", material: "🧱", expense: "🧾", cash_in: "💰", attendance: "👷" };
+const ICONS = { advance: "🤝", wage: "💵", material: "🧱", expense: "🧾", shop_payment: "🏪",
+  cash_in: "💰", attendance: "👷" };
 const CATEGORY_LABELS = { transport: "Transport", tools: "Tools", food: "Food", other: "Other" };
 const TRADES = ["mason", "helper", "beldar", "labour", "carpenter", "worker"];
 
@@ -24,8 +25,26 @@ const T = {
     amount: { hi: "Kitne rupaye?", en: "How much?", te: "ఎంత రూపాయలు?" },
     person: { hi: "Kisko diya?", en: "Who was it given to?", te: "ఎవరికి ఇచ్చారు?" },
     vendor: { hi: "Kis dukaan se?", en: "From which shop?", te: "ఏ షాప్ నుండి?" },
+    vendorTo: { hi: "Kis dukaan ko diya?", en: "Which shop was paid?", te: "ఏ షాపుకు ఇచ్చారు?" },
+    type: { hi: "Advance ya mazdoori?", en: "Advance or wages?", te: "అడ్వాన్స్ లేదా కూలి?" },
   },
 };
+
+// Answers to "Advance ya mazdoori?" (lowercase; Devanagari without nukta)
+const WAGE_ANSWERS = ["mazdoori", "majdoori", "mazduri", "majduri", "majoori", "majuri", "dihadi", "dihari",
+  "hafta", "salary", "wage", "wages", "pagar", "tankhwah", "tankha", "मजदूरी", "दिहाडी", "हफ्ता", "तनख्वाह",
+  "सैलरी", "पगार", "वेतन", "కూలి", "కూలీ", "జీతం"];
+const ADVANCE_ANSWERS = ["advance", "adv", "edvance", "peshgi", "एडवांस", "अडवांस", "एडवान्स", "पेशगी",
+  "అడ్వాన్స్", "అడ్వాన్సు"];
+
+/** "mazdoori" -> "wage", "advance" -> "advance", anything else -> null. */
+function typeFromAnswer(text) {
+  const t = String(text || "").toLowerCase().replace(/़/g, "");
+  const has = (words) => words.some((w) => t.includes(w));
+  const wage = has(WAGE_ANSWERS), advance = has(ADVANCE_ANSWERS);
+  if (wage === advance) return null;          // neither, or both: ask again by tap
+  return wage ? "wage" : "advance";
+}
 
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
@@ -131,6 +150,10 @@ function entryTitle(e) {
   switch (e.type) {
     case "advance":
       return `Advance · ${e.person || "Unknown"}`;
+    case "wage":
+      return `Wages · ${e.person || "Unknown"}`;
+    case "shop_payment":
+      return `Paid to shop · ${e.vendor || "Unknown"}`;
     case "material": {
       const qty = e.quantity != null ? `${Number(e.quantity)} ${e.unit || ""}`.trim() + " " : "";
       const what = `${qty}${e.item || "Material"}`;
@@ -640,7 +663,9 @@ const voiceFlowOn = () => Boolean(voiceAvailable() && synth && readBackOn());
 /* ================================================================ confirm card */
 
 // mode "new": a fresh entry from voice or typing. mode "edit": an existing row from Home or Ledger.
-const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null, voice: false, queue: [], confirmed: false };
+// askType: the sentence gave money to a worker without saying advance or wages, so the card asks.
+const card = { heard: "", lang: "hi", note: null, saving: false, mode: "new", target: null, voice: false,
+  queue: [], confirmed: false, askType: false };
 
 const form = () => $("card-form");
 const currentType = () => $("f-type").value;
@@ -691,9 +716,26 @@ function applyTypeVisibility() {
     node.hidden = !node.dataset.for.split(" ").includes(type);
   }
   if (type === "attendance" && !$("att-rows").children.length) addAttendanceRow();
+  $("f-vendor-label").textContent = type === "shop_payment" ? "Paid to shop" : "From shop";
+  $("f-person-label").textContent = type === "wage" ? "Wages paid to" : "Given to";
+  // Wages and shop payments are never udhaar: paying a shop clears udhaar.
+  const noCredit = type === "wage" || type === "shop_payment";
+  const credit = form().querySelector('input[name="payment"][value="credit"]');
+  credit.closest("label").hidden = noCredit;
+  credit.closest(".segmented").classList.toggle("segmented-two", noCredit);
+  if (noCredit && credit.checked) setPayment("cash");
+}
+
+/** Answer to "Advance ya mazdoori?", by tap or voice. */
+function chooseType(type) {
+  card.askType = false;
+  $("f-type").value = type;
+  applyTypeVisibility();
+  refreshMissing();
 }
 
 function fillForm(entry) {
+  card.askType = (entry.missing || []).includes("type");
   $("f-type").value = entry.type || "expense";
   $("f-amount").value = entry.amount != null ? String(entry.amount) : "";
   $("f-person").value = entry.person || "";
@@ -741,8 +783,9 @@ function computeMissing(e) {
   if (e.type === "attendance") return e.attendance && e.attendance.length ? [] : ["attendance"];
   const missing = [];
   if (!(e.amount > 0)) missing.push("amount");
-  if (e.type === "advance" && !e.person) missing.push("person");
-  if (e.type === "material" && !e.vendor) missing.push("vendor");
+  if ((e.type === "advance" || e.type === "wage") && !e.person) missing.push("person");
+  if ((e.type === "material" || e.type === "shop_payment") && !e.vendor) missing.push("vendor");
+  if (card.askType && e.type === "advance") missing.push("type");
   return missing;
 }
 
@@ -751,12 +794,13 @@ function refreshMissing() {
   for (const node of form().querySelectorAll("[data-field]")) {
     node.classList.toggle("missing", missing.includes(node.dataset.field));
   }
+  $("type-ask").hidden = !missing.includes("type");
   return missing;
 }
 
 function focusFirstMissing() {
   const missing = refreshMissing();
-  const ids = { amount: "f-amount", person: "f-person", vendor: "f-vendor" };
+  const ids = { amount: "f-amount", person: "f-person", vendor: "f-vendor", type: "type-ask-advance" };
   if (missing.length && ids[missing[0]]) $(ids[missing[0]]).focus();
 }
 
@@ -902,6 +946,8 @@ function readbackText(e, lang) {
     const pay = { upi: " by UPI", credit: " on credit" }[e.payment] || "";
     switch (e.type) {
       case "advance": return `Advance of ${amt} rupees to ${e.person}${pay}.`;
+      case "wage": return `Wages of ${amt} rupees to ${e.person}${pay}.`;
+      case "shop_payment": return `Paid ${amt} rupees to ${e.vendor}${pay}, to clear udhaar.`;
       case "material": return `${qty}${e.item || "material"}${e.vendor ? " from " + e.vendor : ""} for ${amt} rupees${pay}.`;
       case "expense": return `${e.item || CATEGORY_LABELS[e.category] || "Expense"} ${amt} rupees${pay}.`;
       case "cash_in": return `Received ${amt} rupees${pay ? pay : " cash"}.`;
@@ -912,6 +958,8 @@ function readbackText(e, lang) {
     const pay = { upi: " UPI ద్వారా", credit: " అప్పు" }[e.payment] || "";
     switch (e.type) {
       case "advance": return `${e.person} కి ${amt} రూపాయలు అడ్వాన్స్${pay}.`;
+      case "wage": return `${e.person} కి ${amt} రూపాయలు కూలి${pay}.`;
+      case "shop_payment": return `${e.vendor} కి ${amt} రూపాయలు బాకీ చెల్లింపు${pay}.`;
       case "material": return `${qty}${e.item || ""}${e.vendor ? ", " + e.vendor + " నుండి" : ""}, ${amt} రూపాయలు${pay}.`;
       case "expense": return `${e.item || CATEGORY_LABELS[e.category] || ""} ${amt} రూపాయలు${pay}.`;
       case "cash_in": return `${amt} రూపాయలు వచ్చాయి.`;
@@ -921,6 +969,8 @@ function readbackText(e, lang) {
   const pay = { upi: " UPI se", credit: " udhaar" }[e.payment] || "";
   switch (e.type) {
     case "advance": return `${e.person} ko ${amt} rupaye advance${pay}.`;
+    case "wage": return `${e.person} ko ${amt} rupaye mazdoori${pay}.`;
+    case "shop_payment": return `${e.vendor} ko ${amt} rupaye diye${pay}, udhaar mein se.`;
     case "material": {
       const item = ITEM_HI[e.item] || e.item || "maal";
       return `${qty}${item}${e.vendor ? ", " + e.vendor + " se" : ""}, ${amt} rupaye${pay}.`;
@@ -950,6 +1000,11 @@ async function speakThenListen(prompt, id, listenHint, pauseMs = PAUSE.entry) {
 }
 
 async function fillFieldFromSpeech(field, answer) {
+  if (field === "type") {
+    const type = typeFromAnswer(answer);
+    if (type) chooseType(type);
+    return;
+  }
   let value = null;
   try {
     const result = await parseText(answer);
@@ -981,8 +1036,10 @@ async function fillFieldFromSpeech(field, answer) {
 async function runVoiceConfirm(id) {
   // 1. Ask for anything missing, one field at a time.
   for (const field of computeMissing(readForm())) {
-    if (!T.ask[field]) break;
-    const answer = await speakThenListen(T.ask[field][card.lang], id, "Listening…", PAUSE.field);
+    const key = field === "vendor" && currentType() === "shop_payment" ? "vendorTo" : field;
+    if (!T.ask[key]) break;
+    const hint = field === "type" ? "Listening… say advance or mazdoori" : "Listening…";
+    const answer = await speakThenListen(T.ask[key][card.lang], id, hint, PAUSE.field);
     if (!alive(id) || answer === null) return;
     if (!answer || yesNo(answer) === "no") continue;
     await fillFieldFromSpeech(field, answer);
@@ -1211,7 +1268,8 @@ async function loadLedger() {
   renderLedger(rows);
 }
 
-const SPENDING = ["advance", "material", "expense"];
+// Shop payments are not new spending: they pay off material already counted.
+const SPENDING = ["advance", "wage", "material", "expense"];
 
 function renderLedger(rows) {
   const money = rows.filter((r) => r.type !== "attendance");
@@ -1306,26 +1364,33 @@ async function loadPeople() {
   $("worker-list").replaceChildren(...workers.map((w) => {
     const days = `${w.days_present} ${w.days_present === 1 ? "day" : "days"} present`;
     const today = w.advance_today ? `Today ${rupees(w.advance_today)} · ` : "";
+    const wages = w.total_wages ? `Wages ${rupees(w.total_wages)} · ` : "";
     return personRow({
       icon: "👷",
       title: w.trade ? `${w.name} · ${cap(w.trade)}` : w.name,
-      meta: w.trade ? today + days : today + "Trade not set",
+      meta: wages + today + (w.trade ? days : "Trade not set"),
       amount: rupees(w.total_advance),
       sub: "advance",
-      label: `${w.name}, total advance ${rupees(w.total_advance)}, ${days}. Tap to see entries.`,
+      label: `${w.name}, total advance ${rupees(w.total_advance)}, ` +
+        `${w.total_wages ? "wages paid " + rupees(w.total_wages) + ", " : ""}${days}. Tap to see entries.`,
       onTap: () => openLedgerFor(w.name),
     });
   }));
-  $("vendor-list").replaceChildren(...vendors.map((v) => personRow({
-    icon: "🏪",
-    title: v.name,
-    meta: `Bought ${rupees(v.total_bought)} · ${v.purchases} ${v.purchases === 1 ? "purchase" : "purchases"}`,
-    amount: v.owed ? rupees(v.owed) : "No udhaar",
-    amountClass: v.owed ? "owed" : "clear",
-    sub: v.owed ? "udhaar" : "",
-    label: `${v.name}, bought ${rupees(v.total_bought)}, ${v.owed ? "owed " + rupees(v.owed) : "nothing owed"}. Tap to see entries.`,
-    onTap: () => openLedgerFor(v.name),
-  })));
+  $("vendor-list").replaceChildren(...vendors.map((v) => {
+    const owes = v.owed > 0;
+    const paid = v.paid ? ` · Paid ${rupees(v.paid)}` : "";
+    return personRow({
+      icon: "🏪",
+      title: v.name,
+      meta: `Bought ${rupees(v.total_bought)} · ${v.purchases} ${v.purchases === 1 ? "purchase" : "purchases"}${paid}`,
+      amount: owes ? rupees(v.owed) : v.owed < 0 ? rupees(-v.owed) : "No udhaar",
+      amountClass: owes ? "owed" : "clear",
+      sub: owes ? "udhaar" : v.owed < 0 ? "paid ahead" : "",
+      label: `${v.name}, bought ${rupees(v.total_bought)}, ` +
+        `${owes ? "owed " + rupees(v.owed) : v.owed < 0 ? "paid ahead " + rupees(-v.owed) : "nothing owed"}. Tap to see entries.`,
+      onTap: () => openLedgerFor(v.name),
+    });
+  }));
 }
 
 /* ================================================================ daily summary screen */
@@ -1452,7 +1517,9 @@ function init() {
   $("mic-btn").addEventListener("click", onMicTap);
   $("type-form").addEventListener("submit", onTypeSubmit);
 
-  $("f-type").addEventListener("change", () => { applyTypeVisibility(); refreshMissing(); });
+  $("f-type").addEventListener("change", () => { chooseType(currentType()); });
+  $("type-ask-advance").addEventListener("click", () => chooseType("advance"));
+  $("type-ask-wage").addEventListener("click", () => chooseType("wage"));
   form().addEventListener("input", () => {
     showCardError("");
     if (card.confirmed) clearWarnings();   // changed something: check again on Save

@@ -43,7 +43,11 @@ Tap the mic and speak, or type them in the box under the mic.
 | chai 120 | Expense, food |
 | sir se 20000 cash mila | Cash received. Cash in hand goes up |
 | aaj 5 mason aur 8 helper aaye | Attendance: 5 masons, 8 helpers |
-| dhai hazaar Ramesh ko UPI se | ₹2,500 advance paid by UPI |
+| Ramesh ko 500 mazdoori di | Wages ₹500 to Ramesh (not an advance) |
+| Ramesh ko 500 diya | Advance or wages was not said, so the app asks *"Advance ya mazdoori?"* |
+| Balaji ko 5000 diye | Paid to shop: Balaji Traders' udhaar goes down by ₹5,000 |
+| Balaji ka udhaar chukaya 2000 PhonePe se | Paid to shop by UPI |
+| dhai hazaar Ramesh ko UPI se | ₹2,500 to Ramesh by UPI; the app asks advance or wages |
 | Ramesh ko advance diya | Amount is missing, so the app asks *"Kitne rupaye?"* (how much?) |
 | aaj kitna kharcha hua | Spoken answer: today's total, split into material, advance and other |
 | Ramesh ko kitna advance diya | Ramesh's total advance so far |
@@ -56,8 +60,9 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 
 - **Today:** site name and date; tiles for Spent today, Cash in hand and Workers present; a big mic; today's entries (tap one to edit).
 - **Confirm card:** what was heard, the fields, read-back aloud, voice yes/no, questions for anything missing, and Fix by voice.
+- **Entry types:** advance, wages, material, expense, paid to shop, cash received, attendance. Money to a saved shop (or a name like "Gupta Hardware") is a shop payment and lowers udhaar; it is not counted again as spending. Money to a worker with no "advance" or "mazdoori" in the sentence gets the question *"Advance ya mazdoori?"*, answered by voice or with one tap.
 - **Ledger:** every entry, newest first, grouped by day. Filter by date and type, and search by name or item (for example *रमेश* finds Ramesh). Tap an entry to edit or delete it.
-- **People:** workers with total advance and days present; shops with total bought and udhaar (credit) owed. Tap one to see their entries.
+- **People:** workers with total advance, wages paid and days present; shops with total bought, paid back, and udhaar (credit) still owed. Tap one to see their entries.
 - **Daily summary:** a short day summary in Hindi, English or Telugu, with **Share on WhatsApp** and Copy.
 - **Settings:** site name, speech language (Hindi, Telugu, English), read-back on/off, and which AI keys are set.
 - **Safety checks:** a warning before saving amounts over ₹50,000, or the same entry twice within a minute ("Save anyway" to confirm, by tap or by voice).
@@ -123,10 +128,10 @@ app/
   summary.py   WhatsApp summary
   db.py        schema, settings, seed data
 static/        index.html, style.css, app.js
-tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings
+tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages
 ```
 
-Run the tests (107 of them) inside the container:
+Run the tests (130 of them) inside the container:
 
 ```bash
 docker compose run --rm app python -m unittest discover -s tests
@@ -154,14 +159,12 @@ GET    /api/settings          PUT /api/settings  site name
 
 - Without a key, voice needs Chrome. Other browsers can type.
 - Attendance is counted per trade ("5 mason"), not per person, so a worker's "days present" means the days their trade was on site.
-- Udhaar only goes up: there is no "paid the shop back" entry yet.
 - Telugu without a key is best effort (basic words and numbers).
 - One site per install.
 
 ## Next steps
 
-- Record payments to shops, so udhaar comes down.
-- Per-worker attendance, daily wage rates, and what each worker is owed after advances.
+- Per-worker attendance, daily wage rates, and what each worker is owed after advances and wages.
 - Several sites under one owner, each with its own munshi.
 - Offline-first: save on the phone with no signal, sync later.
 - Photo of the bill attached to a material entry.

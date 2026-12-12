@@ -130,6 +130,40 @@ ADVANCE_WORDS = [
     "అడ్వాన్స్", "అడ్వాన్సు",
 ]
 
+# wage: wages paid to a worker (not an advance against future wages)
+WAGE_WORDS = [
+    "mazdoori", "majdoori", "mazduri", "majduri", "majoori", "majuri", "mazoori",
+    "dihadi", "dihaadi", "dihari", "hafta", "salary", "wage", "wages",
+    "pagar", "pagaar", "tankhwah", "tankha", "tankhah", "vetan",
+    "मजदूरी", "मज़दूरी", "दिहाड़ी", "दिहाडी", "हफ्ता", "हफ़्ता", "तनख्वाह", "तनखा",
+    "सैलरी", "पगार", "वेतन",
+    "కూలి", "కూలిడబ్బులు", "జీతం", "వేతనం",
+]
+
+# shop_payment: paying back what is owed to a shop ("Balaji ka udhaar chukaya")
+SETTLE_WORDS = [
+    "chukaya", "chukaye", "chukai", "chuka", "chukta", "chukti", "chukana", "bharpai",
+    "clear", "cleared", "settle", "settled", "repaid", "repay",
+    "चुकाया", "चुकाए", "चुकाई", "चुका", "चुकता", "भरपाई", "क्लियर",
+    "తీర్చాను", "తీర్చా", "తీర్చేశాను", "చెల్లించాను", "చెల్లించా",
+]
+
+# A name containing one of these is a shop, not a worker ("Balaji Traders", "Gupta Hardware").
+# Not keywords: they stay part of the name.
+SHOP_NAME_WORDS = [
+    "traders", "trader", "store", "stores", "supply", "supplies", "hardware", "hardwares",
+    "enterprises", "enterprise", "agency", "agencies", "depot", "mart", "shop", "dukaan", "dukan",
+    "ट्रेडर्स", "स्टोर", "सप्लाई", "हार्डवेयर", "एजेंसी", "दुकान", "डिपो",
+    "ట్రేడర్స్", "స్టోర్", "షాప్", "సప్లై", "హార్డ్వేర్",
+]
+
+# "Ramesh ne 300 liye": the name before "ne" took the money ...
+PARTICLE_NE = ["ne", "ने"]
+TOOK_VERBS = ["liye", "liya", "lia", "liyo", "le", "gaya", "gaye", "लिए", "लिये", "लिया", "ले", "गया"]
+# ... and "sir ne 20000 bheje": the name before "ne" gave money to the site.
+GAVE_VERBS = ["diye", "diya", "di", "de", "bheje", "bheja", "bhej",
+              "दिए", "दिये", "दिया", "दी", "भेजे", "भेजा"]
+
 # cash_in: "received" on its own, or a "got" verb together with a money word
 RECEIVED_WORDS = ["received", "receive", "recieved", "jama", "जमा", "అందింది"]
 GOT_VERBS = ["mila", "mile", "mili", "milaa", "aaya", "aaye", "aya", "aye", "got",
@@ -308,6 +342,12 @@ MARK_BEFORE = _set(AMOUNT_MARKERS_BEFORE)
 NOT_AMOUNT = _set(NOT_AMOUNT_AFTER)
 
 ADVANCE = _set(ADVANCE_WORDS)
+WAGE = _set(WAGE_WORDS)
+SETTLE = _set(SETTLE_WORDS)
+SHOP_NAME = _set(SHOP_NAME_WORDS)
+NE = _set(PARTICLE_NE)
+TOOK = _set(TOOK_VERBS)
+GAVE = _set(GAVE_VERBS)
 RECEIVED = _set(RECEIVED_WORDS)
 GOT = _set(GOT_VERBS)
 MONEY = _set(MONEY_WORDS)
@@ -351,7 +391,7 @@ NAME_SAFE_KEYWORDS = frozenset(ITEM_OF) | frozenset(EXPENSE_OF) | frozenset(VEHI
 ALL_KEYWORDS = (
     frozenset(NUM_SMALL) | frozenset(NUM_SMALL_TE_ROMAN) | NUM_HUNDRED | NUM_HUNDRED_TE_ROMAN
     | frozenset(NUM_BIG) | frozenset(NUM_BIG_TE_ROMAN) | frozenset(NUM_MOD)
-    | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | RECEIVED | GOT | MONEY
+    | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | WAGE | SETTLE | RECEIVED | GOT | MONEY
     | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH

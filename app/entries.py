@@ -11,7 +11,9 @@ from datetime import datetime, timedelta
 from . import db
 from .names import clean_name, match_name
 
-TYPES = ("advance", "material", "expense", "cash_in", "attendance")
+TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
+PERSON_TYPES = ("advance", "wage")            # money to a worker
+VENDOR_TYPES = ("material", "shop_payment")   # bought from, or paid to, a shop
 CATEGORIES = ("transport", "tools", "food", "other")
 PAYMENTS = ("cash", "upi", "credit")
 MAX_AMOUNT = 10_000_000  # 1 crore: anything above is surely a mishearing
@@ -53,7 +55,8 @@ def clean_entry(data: dict) -> dict:
     """Return a cleaned copy of an entry, or raise EntryError with a plain reason."""
     entry_type = _text(data.get("type"))
     if entry_type not in TYPES:
-        raise EntryError("Choose a type: advance, material, expense, cash in or attendance.")
+        raise EntryError("Choose a type: advance, wages, material, expense, paid to shop, "
+                         "cash in or attendance.")
 
     out = {
         "type": entry_type,
@@ -87,6 +90,8 @@ def clean_entry(data: dict) -> dict:
     payment = _text(data.get("payment")) or "cash"
     if payment not in PAYMENTS:
         raise EntryError("Payment must be cash, UPI or udhaar.")
+    if payment == "credit" and entry_type in ("wage", "shop_payment"):
+        raise EntryError("Wages and shop payments are paid by cash or UPI, not udhaar.")
     out["payment"] = payment
 
     out["person"] = clean_name(_text(data.get("person"), 80)) or None
@@ -101,10 +106,16 @@ def clean_entry(data: dict) -> dict:
 
     if entry_type == "advance" and not out["person"]:
         raise EntryError("Who got the advance? Add the person's name.")
-    if entry_type != "advance":
+    if entry_type == "wage" and not out["person"]:
+        raise EntryError("Who got the wages? Add the person's name.")
+    if entry_type == "shop_payment" and not out["vendor"]:
+        raise EntryError("Which shop was paid? Add the shop's name.")
+    if entry_type not in PERSON_TYPES:
         out["person"] = None
-    if entry_type != "material":
+    if entry_type not in VENDOR_TYPES:
         out["vendor"] = None
+    if entry_type == "shop_payment":
+        out["item"] = out["unit"] = out["quantity"] = None
     return out
 
 
@@ -115,9 +126,9 @@ def missing_fields(entry: dict) -> list[str]:
     missing = []
     if not entry.get("amount"):
         missing.append("amount")
-    if entry.get("type") == "advance" and not entry.get("person"):
+    if entry.get("type") in PERSON_TYPES and not entry.get("person"):
         missing.append("person")
-    if entry.get("type") == "material" and not entry.get("vendor"):
+    if entry.get("type") in VENDOR_TYPES and not entry.get("vendor"):
         missing.append("vendor")
     return missing
 
@@ -298,8 +309,8 @@ def fetch_attendance(conn: sqlite3.Connection, row_id: int) -> dict | None:
 
 LARGE_AMOUNT = 50_000
 DUPLICATE_SECONDS = 60
-TYPE_WORDS = {"advance": "advance", "material": "material purchase", "expense": "expense",
-              "cash_in": "cash received"}
+TYPE_WORDS = {"advance": "advance", "wage": "wage payment", "material": "material purchase",
+              "expense": "expense", "shop_payment": "shop payment", "cash_in": "cash received"}
 
 
 def _rupees(n: int) -> str:
@@ -335,7 +346,8 @@ def save_warnings(conn: sqlite3.Connection, entry: dict) -> list[dict]:
     ).fetchone()
     if row:
         ago = max(1, int((db.now_ist() - datetime.fromisoformat(row["created_at"])).total_seconds()))
-        who = f" for {person['name']}" if person else f" from {vendor['name']}" if vendor else ""
+        to_shop = " to " if entry["type"] == "shop_payment" else " from "
+        who = f" for {person['name']}" if person else f"{to_shop}{vendor['name']}" if vendor else ""
         warnings.append({
             "code": "duplicate",
             "message": f"The same {TYPE_WORDS[entry['type']]} of {_rupees(amount)}{who} "
