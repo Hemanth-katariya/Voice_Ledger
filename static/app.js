@@ -1658,6 +1658,7 @@ async function loadLedger() {
     return;
   }
   if (seq !== ledger.seq) return;   // a newer search already finished
+  $("ledger-export").href = "/api/export.csv?" + ledgerQuery();   // exports what the filters show
   $("ledger-error").hidden = true;
   renderLedger(rows);
 }

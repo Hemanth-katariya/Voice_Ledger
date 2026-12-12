@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, answers, config, db, reports, summary
+from . import ai, answers, config, db, export, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
@@ -271,6 +271,28 @@ def get_entries(
             conn, date=_optional_date(date), date_from=_optional_date(date_from),
             date_to=_optional_date(date_to), entry_type=type or None, q=q,
         )
+
+
+@app.get("/api/export.csv")
+def export_csv(
+    date: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    type: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=80),
+):
+    """The ledger as a spreadsheet file (same filters as the ledger). Oldest first, dates as DD/MM/YYYY."""
+    if type and type not in TYPES:
+        raise HTTPException(status_code=400, detail="Unknown type.")
+    first, last = _optional_date(date_from), _optional_date(date_to)
+    if first and last and first > last:
+        raise HTTPException(status_code=400, detail="The start date is after the end date.")
+    with db.get_conn() as conn:
+        rows = list_entries(conn, date=_optional_date(date), date_from=first, date_to=last,
+                            entry_type=type or None, q=q, limit=100_000)
+    name = f"voice-ledger_{first or date or 'all'}_{last or date or 'all'}.csv"
+    return Response(content=export.to_csv(rows), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.put("/api/entries/{entry_id}")

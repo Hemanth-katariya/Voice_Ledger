@@ -348,7 +348,7 @@ def _date_filter(column: str, date: str | None, date_from: str | None, date_to: 
 
 
 def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to=None,
-                 entry_type=None, q=None) -> list[dict]:
+                 entry_type=None, q=None, limit: int = LIST_LIMIT) -> list[dict]:
     """Money entries and attendance rows, newest first. Each row has kind 'entry' or 'attendance'."""
     q = (q or "").strip()
     rows: list[dict] = []
@@ -371,7 +371,7 @@ def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to
             where.append("(" + " OR ".join(parts) + ")")
         sql = ENTRY_SELECT + (" WHERE " + " AND ".join(where) if where else "")
         sql += " ORDER BY e.date DESC, e.created_at DESC, e.id DESC LIMIT ?"
-        rows += [{"kind": "entry", **dict(r)} for r in conn.execute(sql, (*args, LIST_LIMIT))]
+        rows += [{"kind": "entry", **dict(r)} for r in conn.execute(sql, (*args, limit))]
 
     if entry_type in (None, "attendance"):
         where, args = _date_filter("date", date, date_from, date_to)
@@ -384,12 +384,12 @@ def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to
         sql += " ORDER BY date DESC, id DESC LIMIT ?"
         rows += [
             {"kind": "attendance", "type": "attendance", "created_at": None, **dict(r)}
-            for r in conn.execute(sql, (*args, LIST_LIMIT))
+            for r in conn.execute(sql, (*args, limit))
         ]
 
     # Newest day first; within a day, timed entries newest first, attendance after them.
     rows.sort(key=lambda r: (r["date"], r["created_at"] or "", r["id"]), reverse=True)
-    rows = rows[:LIST_LIMIT]
+    rows = rows[:limit]
     counts = {"entry": edit_counts(conn, "entry"), "attendance": edit_counts(conn, "attendance")}
     for r in rows:
         r["edits"] = counts[r["kind"]].get(r["id"], 0)     # how many times it was changed
