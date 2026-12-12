@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from . import lexicon as L
 from .names import clean_name, match_name
 
+MAX_AMOUNT = 10_000_000   # 1 crore, the same limit entries.py enforces
+
 ENTRY_TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
 QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
 
@@ -313,7 +315,8 @@ def _pick_amount(amounts) -> int | None:
     marked = [v for v, m in amounts if m]
     value = max(marked) if marked else max(v for v, _ in amounts)
     value = int(round(value))
-    return value if value > 0 else None
+    # 0 or a phone-number-sized figure is not an amount: leave it empty and ask
+    return value if 0 < value <= MAX_AMOUNT else None
 
 
 def _payment(tokens: list[Token]) -> str:
@@ -461,6 +464,20 @@ def _entry_type(tokens: list[Token], person: str | None, kind: str | None,
     return "expense"
 
 
+def _says_something_ledger(tokens: list[Token], person: str | None, has_amount: bool) -> bool:
+    """For a sentence with no amount: does it still name a type of entry (advance, cement,
+    chai ...), or say that money was given to a named person? If not, we did not understand."""
+    if (_any(tokens, L.ADVANCE) or _any(tokens, L.WAGE) or _any(tokens, L.SETTLE)
+            or _any(tokens, L.RECEIVED) or _any(tokens, L.ITEM_OF) or _any(tokens, L.UNIT_OF)
+            or _any(tokens, L.HIRE) or _any(tokens, L.VEHICLE_OF) or _any(tokens, L.EXPENSE_OF)):
+        return True
+    if _any(tokens, L.GOT) and (_any(tokens, L.MONEY) or (has_amount and _any(tokens, L.GOT_MONEY_ONLY))):
+        return True
+    if _any(tokens, L.NE) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK)):
+        return True                              # "Ramesh ne liye": the amount is asked next
+    return bool(person) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK))
+
+
 def _cash_or_upi(tokens: list[Token]) -> str:
     """Wages and shop payments are never on udhaar: "udhaar chukaya" means paying it off."""
     return "upi" if _any(tokens, L.UPI) else "cash"
@@ -474,7 +491,7 @@ def parse(text: str, language: str | None = None,
     tokens = tokenize(text)
     lang = detect_language(text, tokens, language)
     if not tokens:
-        return _result("entries", lang)
+        return _result("unclear", lang)
 
     spans = find_numbers(tokens, lang)
     amounts, quantities, counts = _classify_spans(tokens, spans)
@@ -495,6 +512,12 @@ def parse(text: str, language: str | None = None,
 
     ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
     person = _name_near(tokens, ko, L.EN_PERSON)
+    if not _says_something_ledger(tokens, person, bool(amounts)):
+        # "hello", "Ramesh aaj nahi aaya": do not make a card. A bare number with no
+        # word about what it was for ("one two", "500") is not enough either.
+        gave = _any(tokens, L.GAVE) or _any(tokens, L.TOOK) or _any(tokens, L.GOT)
+        if not amounts or not (person or gave or any(marked for _, marked in amounts)):
+            return _result("unclear", lang)
     giver = None
     if not person and _any(tokens, L.NE):
         before_ne = _name_near(tokens, L.NE)

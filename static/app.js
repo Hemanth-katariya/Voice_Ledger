@@ -46,6 +46,18 @@ function typeFromAnswer(text) {
   return wage ? "wage" : "advance";
 }
 
+// "Samjha nahi": said when a sentence is not something the ledger can record.
+const UNCLEAR = {
+  hi: { text: "Samjha nahi. Aise boliye: Ramesh ko 500 advance diya.",
+    examples: ["Ramesh ko 500 advance diya", "chai 120", "aaj kitna kharcha hua"] },
+  en: { text: "Sorry, I did not understand. Say it like: gave Ramesh 500 advance.",
+    examples: ["gave Ramesh 500 advance", "tea 120", "how much did we spend today"] },
+  te: { text: "అర్థం కాలేదు. ఇలా చెప్పండి: రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను.",
+    examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను", "టీ 120", "ఈరోజు ఎంత ఖర్చు అయింది"] },
+};
+const SAID_LABEL = { hi: "Aapne kaha", en: "You said", te: "మీరు చెప్పారు" };
+const ASKED_LABEL = "You asked";
+
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
   "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
@@ -545,6 +557,8 @@ async function answerQuestion(result, heard, { voice, id }) {
   $("type-input").value = "";
   lastAnswer.text = a.answer_text;
   lastAnswer.lang = a.language;
+  $("answer-examples").hidden = true;
+  $("answer-label").textContent = ASKED_LABEL;
   $("answer-q").textContent = heard;
   $("answer-text").textContent = a.answer_text;
   $("answer").hidden = false;
@@ -552,8 +566,36 @@ async function answerQuestion(result, heard, { voice, id }) {
   if (voice) speak(a.answer_text, a.language);   // typed questions: tap "Say again" to hear it
 }
 
+/** The sentence was not something we can record: say so, and show what to say instead. */
+function showUnclear(result, heard, { voice }) {
+  const lang = langCode(result.language);
+  const msg = UNCLEAR[lang] || UNCLEAR.hi;
+  showLive("");
+  lastAnswer.text = msg.text;
+  lastAnswer.lang = lang;
+  $("answer-label").textContent = SAID_LABEL[lang] || SAID_LABEL.hi;
+  $("answer-q").textContent = heard;
+  $("answer-text").textContent = msg.text;
+  const list = $("answer-examples");
+  list.replaceChildren();
+  for (const example of msg.examples) {
+    const li = el("li");
+    const btn = el("button", null, example);
+    btn.type = "button";
+    btn.addEventListener("click", () => { $("type-input").value = example; $("type-input").focus(); });
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+  list.hidden = false;
+  $("answer").hidden = false;
+  $("answer").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (voice) speak(msg.text, lang);
+}
+
 function hideAnswer() {
   $("answer").hidden = true;
+  $("answer-examples").hidden = true;
+  $("answer-label").textContent = ASKED_LABEL;
 }
 
 /* ================================================================ mic + typing on home */
@@ -637,6 +679,10 @@ async function understand(text, { voice, id, language }) {
   if (!alive(id)) return;
 
   const lang = langCode(result.language);
+  const noTopic = result.kind === "question" && result.question && result.question.topic === "help";
+  if (result.kind === "unclear" || noTopic) {
+    return showUnclear(result, text, { voice });
+  }
   if (result.kind === "question") {
     if (result.ai_note) toast(result.ai_note, 5000);
     return answerQuestion(result, text, { voice, id });

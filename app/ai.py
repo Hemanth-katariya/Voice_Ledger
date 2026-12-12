@@ -346,6 +346,17 @@ PROVIDERS = (
 )
 
 
+def _unless_unclear(result: dict, text: str, language, workers, vendors) -> dict:
+    """An AI model tends to make an empty card out of "hello". If it found no amount and
+    the rules also see nothing to record, say "did not understand" instead."""
+    if result["kind"] == "entries" and not any(e.get("amount") or e.get("attendance")
+                                                for e in result["entries"]):
+        rules = parse(text, language, workers=workers, vendors=vendors)
+        if rules["kind"] == "unclear":
+            return {**rules, "source": result["source"]}
+    return result
+
+
 def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict]) -> dict:
     """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
     problems: list[str] = []
@@ -356,6 +367,7 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
         prompt = prompt or _prompt(workers, vendors)
         try:
             result = to_result(call(prompt, text), text, language, workers, vendors, source)
+            result = _unless_unclear(result, text, language, workers, vendors)
             if problems:
                 result["ai_note"] = "; ".join(problems) + f". Used {LABELS[source]} instead."
             return result

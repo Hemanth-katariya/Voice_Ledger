@@ -433,6 +433,12 @@ body.sheet-open { overflow: hidden; }
 .answer-q { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink-2); overflow-wrap: anywhere; }
 .answer-label { font-weight: 800; color: var(--brand); }
 .answer-text { margin: 0; font-size: 23px; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.answer-examples { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.answer-examples button {
+  width: 100%; min-height: 48px; text-align: left; padding: 8px 14px;
+  font: inherit; font-size: 19px; font-weight: 700; color: var(--ink);
+  background: var(--bg, #fff); border: 2px solid var(--brand); border-radius: 12px; cursor: pointer;
+}
 .answer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* ---------------------------------------------------------------- people, summary, settings */

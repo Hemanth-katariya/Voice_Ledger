@@ -303,3 +303,14 @@ one(C, "advance Ramesh 500", "advance", 500, person="Ramesh")
 one(C, "Rmesh ko 500 advance", "advance", 500, person="Ramesh")
 one(C, "chai pani 200", "expense", 200, category="food")
 one(C, "Suresh ko 600 advance UPI se diya", "advance", 600, person="Suresh", payment="upi")
+
+# ---------------------------------------------------------------- not entries at all
+C = "not_entries"
+for _text in [
+    "hello", "namaste", "kya haal hai", "Ramesh aaj nahi aaya", "good morning",
+    "mausam bahut accha hai", "thank you", "testing testing one two", "Ramesh kahan hai",
+    "bulao Ramesh ko", "aaj dhoop bahut hai", "kuch nahi", "okay bye",
+    "क्या हाल है", "नमस्ते", "रमेश आज नहीं आया", "హలో", "ఎలా ఉన్నారు", "ఇవాళ వర్షం వచ్చింది",
+    "what is your name", "can you hear me",
+]:
+    add(C, _text, kind="unclear")
