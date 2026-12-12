@@ -314,3 +314,32 @@ for _text in [
     "what is your name", "can you hear me",
 ]:
     add(C, _text, kind="unclear")
+
+# ---------------------------------------------------------------- two entries in one sentence
+C = "two_entries"
+add(C, "Raju ko 700 aur Suresh ko 300 advance",
+    entries=[entry("advance", 700, person="Raju", missing=[]), entry("advance", 300, person="Suresh", missing=[])])
+add(C, "chai 120 aur tractor ka bhada 800",
+    entries=[entry("expense", 120, category="food"), entry("expense", 800, category="transport")])
+add(C, "Ramesh ko 500 advance, Suresh ko 300 mazdoori",
+    entries=[entry("advance", 500, person="Ramesh"), entry("wage", 300, person="Suresh")])
+add(C, "Ramesh ko 500 aur Suresh ko 400 mazdoori diya",
+    entries=[entry("wage", 500, person="Ramesh"), entry("wage", 400, person="Suresh")])
+add(C, "रमेश को 500 और सुरेश को 300 एडवांस",
+    entries=[entry("advance", 500, person="Ramesh"), entry("advance", 300, person="Suresh")])
+add(C, "chai 60 aur khana 200 aur auto 100",
+    entries=[entry("expense", 60), entry("expense", 200), entry("expense", 100, category="transport")])
+add(C, "gave Ramesh 500 and Lakshmi 300 as advance",
+    entries=[entry("advance", 500, person="Ramesh"), entry("advance", 300, person="Lakshmi")])
+add(C, "Ramesh ko 500 advance diya aur chai 50",
+    entries=[entry("advance", 500, person="Ramesh"), entry("expense", 50, category="food")])
+add(C, "aaj 5 mason aaye aur Ramesh ko 500 advance",
+    entries=[entry("attendance", attendance=[{"trade": "mason", "count": 5}]),
+             entry("advance", 500, person="Ramesh")])
+add(C, "sir se 10000 cash mila aur diesel 1500",
+    entries=[entry("cash_in", 10000), entry("expense", 1500, category="transport")])
+# one entry, not two: the "aur" or comma does not separate amounts
+one(C, "aaj 5 mason aur 8 helper aaye", "attendance", None)
+one(C, "Ramesh ko 1,200 advance", "advance", 1200, person="Ramesh")
+one(C, "5 bag cement aur 3 bag ret 4000 Balaji Traders se", "material", 4000)
+one(C, "Ramesh ko advance 500, haan advance", "advance", 500, person="Ramesh")

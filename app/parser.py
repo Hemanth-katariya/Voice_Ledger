@@ -483,10 +483,69 @@ def _cash_or_upi(tokens: list[Token]) -> str:
     return "upi" if _any(tokens, L.UPI) else "cash"
 
 
+MAX_PARTS = 4
+_SPLIT_RE = re.compile(
+    r"\s*(?:,(?!\d)|(?<!\d),)\s*|\s+(?:" + "|".join(re.escape(w) for w in sorted(L.SPLIT_WORDS, key=len, reverse=True))
+    + r")\s+", re.IGNORECASE)
+
+
+def _is_attendance(result: dict) -> bool:
+    return result["entries"][0]["type"] == "attendance"
+
+
+def _split_sentence(text: str, whole: dict, workers, vendors) -> dict | None:
+    """Two or more entries in one sentence: "Raju ko 700 aur Suresh ko 300 advance".
+    Splits on aur / and / a comma, but only when every part is an entry of its own
+    with its own amount. An advance or wages word said once covers the parts that
+    did not say one. Returns None when the sentence is just one entry."""
+    parts = [p.strip() for p in _SPLIT_RE.split(text) if p and p.strip()]
+    if not 2 <= len(parts) <= MAX_PARTS:
+        return None
+    lang = whole["language"]
+    results = [_parse_one(p, lang, workers, vendors) for p in parts]
+    for r in results:
+        if r["kind"] != "entries" or len(r["entries"]) != 1:
+            return None
+        e = r["entries"][0]
+        if not (e["amount"] or e["attendance"]):
+            return None                      # a part with no amount of its own: not a split
+    if all(_is_attendance(r) for r in results):
+        return None                          # "5 mason aur 8 helper aaye" is one attendance entry
+
+    # "Raju ko 700 aur Suresh ko 300 advance": the one type word said covers the others.
+    said = {}
+    for part, r in zip(parts, results):
+        for t in tokenize(part):
+            if t.key in L.ADVANCE:
+                said["advance"] = t.raw
+            elif t.key in L.WAGE:
+                said["wage"] = t.raw
+    if len(said) == 1:
+        word = next(iter(said.values()))
+        for i, r in enumerate(results):
+            e = r["entries"][0]
+            if e["type"] in ("advance", "wage") and "type" in e["missing"]:
+                results[i] = _parse_one(f"{parts[i]} {word}", lang, workers, vendors)
+                if results[i]["kind"] != "entries" or len(results[i]["entries"]) != 1:
+                    return None
+    return {**whole, "entries": [r["entries"][0] for r in results]}
+
+
 def parse(text: str, language: str | None = None,
           workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
-    """Parse one sentence. workers/vendors (optional) are saved records used to
-    match spoken names to existing people: {"name": ..., "aliases": [...]}"""
+    """Parse a spoken sentence into one entry, several entries, or a question.
+    workers/vendors (optional) are saved records used to match spoken names to
+    existing people: {"name": ..., "aliases": [...]}"""
+    text = (text or "").strip()
+    whole = _parse_one(text, language, workers, vendors)
+    if whole["kind"] == "entries" and len(whole["entries"]) == 1 and _SPLIT_RE.search(text):
+        return _split_sentence(text, whole, workers, vendors) or whole
+    return whole
+
+
+def _parse_one(text: str, language: str | None = None,
+               workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
+    """Parse one sentence as a single entry or a question."""
     text = (text or "").strip()
     tokens = tokenize(text)
     lang = detect_language(text, tokens, language)

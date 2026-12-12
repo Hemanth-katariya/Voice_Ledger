@@ -5,7 +5,7 @@ import unittest
 from tests.offscript_sentences import SENTENCES
 from tests.score_offscript import score
 
-ACCURACY_FLOOR = 0.97   # the level reached; raise it when the parser improves
+ACCURACY_FLOOR = 0.98   # the level reached; raise it when the parser improves
 
 
 class OffscriptScoreTest(unittest.TestCase):

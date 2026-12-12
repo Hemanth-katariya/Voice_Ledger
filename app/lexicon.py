@@ -277,6 +277,11 @@ TOPIC_CASH_WORDS = ["cash", "paise", "paisa", "bacha", "bache", "bachi", "balanc
 # In a question, these mean "yesterday" ("kal kitna kharcha hua")
 YESTERDAY_WORDS = ["kal", "kel", "yesterday", "कल", "నిన్న", "ninna", "ninnati"]
 
+# Between two entries said in one sentence: "Raju ko 700 aur Suresh ko 300 advance"
+# (a comma works too; the parser handles that)
+SPLIT_WORDS = ["aur", "और", "and", "tatha", "तथा", "phir", "fir", "फिर", "then", "plus",
+               "మరియు", "ఇంకా", "తర్వాత"]
+
 # ---------------------------------------------------------------- names
 
 PARTICLE_KO = ["ko", "को", "కి", "కు"]          # name before it is the person
@@ -389,6 +394,7 @@ TE_SUFFIXES = [norm(s) for s in TELUGU_ATTACHED_SUFFIXES]
 EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
+SPLIT = _set(SPLIT_WORDS)
 STOP = _set(STOPWORDS)
 HINDI_HINTS = _set(HINDI_ROMAN_HINTS)
 ENGLISH_HINTS = _set(ENGLISH_HINT_WORDS)
