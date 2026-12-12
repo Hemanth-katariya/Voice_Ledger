@@ -5,11 +5,13 @@ It is used for saves now, and for AI parser output later.
 """
 
 import json
+import re
 import sqlite3
+from difflib import SequenceMatcher
 from datetime import datetime, timedelta
 
 from . import db, reports
-from .names import clean_name, match_name
+from .names import clean_name, exact_match, match_name, name_key
 
 TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
 PERSON_TYPES = ("advance", "wage")            # money to a worker
@@ -147,6 +149,75 @@ def _find_or_create(conn: sqlite3.Connection, table: str, name: str) -> int:
     return conn.execute(
         f"INSERT INTO {table} (name, aliases) VALUES (?, ?)", (name, json.dumps([]))
     ).lastrowid
+
+
+# ---------------------------------------------------------------- learning from corrections
+
+def load_item_aliases(conn: sqlite3.Connection) -> dict[str, str]:
+    return {r["alias"]: r["item"] for r in conn.execute("SELECT alias, item FROM item_aliases")}
+
+
+def _similar(a: str, b: str) -> bool:
+    """Is `a` a misspelling of `b` (Rames / Ramesh), rather than a different name?"""
+    ka, kb = name_key(a), name_key(b)
+    if not ka or not kb or ka[0] != kb[0]:
+        return False                  # Mahesh is not a spelling of Ramesh
+    raw = SequenceMatcher(None, a.casefold(), b.casefold()).ratio()
+    return (SequenceMatcher(None, ka, kb).ratio() >= 0.7 or raw >= 0.6
+            or ka.startswith(kb) or kb.startswith(ka))
+
+
+def _learn_name(conn: sqlite3.Connection, table: str, heard: str | None, saved_name: str | None) -> None:
+    """The app heard `heard`, the munshi saved `saved_name`: remember the heard spelling as an alias."""
+    heard = clean_name(heard)
+    if not heard or not saved_name or heard.casefold() == saved_name.casefold():
+        return
+    records = load_people(conn, table)
+    target = exact_match(saved_name, records)
+    if not target or exact_match(heard, records) or not _similar(heard, saved_name):
+        return                       # a different person or shop, or not a spelling slip: do not guess
+    current = match_name(heard, records)
+    if current and current["id"] == target["id"]:
+        return                       # already understood
+    aliases = json.loads(target["aliases"]) if isinstance(target["aliases"], str) else list(target["aliases"] or [])
+    if heard not in aliases:
+        aliases.append(heard)
+        conn.execute(f"UPDATE {table} SET aliases = ? WHERE id = ?", (json.dumps(aliases, ensure_ascii=False), target["id"]))
+
+
+def _learn_item(conn: sqlite3.Connection, heard_item: str | None, saved_item: str | None, spoken: str | None) -> None:
+    """The sentence had a word the app did not know ("cemnt"), and the munshi typed "cement":
+    remember that word as meaning cement."""
+    from . import lexicon as L
+    saved = (saved_item or "").strip().lower()
+    if not saved or saved == (heard_item or "").lower() or not spoken:
+        return
+    best, best_score = None, 0.0
+    for word in re.findall(r"[^\W\d_]+", spoken.lower()):
+        if len(word) < 3 or norm_word(word) in L.ALL_KEYWORDS or word == saved:
+            continue
+        score = SequenceMatcher(None, word, saved).ratio()
+        if score > best_score:
+            best, best_score = word, score
+    if best and best_score >= 0.6:
+        conn.execute("INSERT INTO item_aliases (alias, item) VALUES (?, ?) "
+                     "ON CONFLICT(alias) DO UPDATE SET item = excluded.item", (best, saved))
+
+
+def norm_word(word: str) -> str:
+    from . import lexicon as L
+    return L.norm(word)
+
+
+def learn_from_correction(conn: sqlite3.Connection, saved: dict, heard_as: dict | None) -> None:
+    """After a save: if the munshi changed a name or an item on the card, remember what the app
+    heard as another spelling of it. heard_as = what the parser filled in before any change."""
+    if not heard_as or saved.get("type") == "attendance":
+        return
+    _learn_name(conn, "workers", heard_as.get("person"), saved.get("person"))
+    _learn_name(conn, "vendors", heard_as.get("vendor"), saved.get("vendor"))
+    if saved.get("type") in ("material", "expense"):
+        _learn_item(conn, heard_as.get("item"), saved.get("item"), saved.get("spoken_text"))
 
 
 # ---------------------------------------------------------------- saving

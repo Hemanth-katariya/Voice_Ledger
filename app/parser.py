@@ -691,6 +691,15 @@ def _cash_or_upi(tokens: list[Token]) -> str:
     return "upi" if _any(tokens, L.UPI) else "cash"
 
 
+def apply_item_aliases(text: str, aliases: dict | None) -> str:
+    """Swap words the munshi taught us for the item they mean: "cemnt" -> "cement"."""
+    if not aliases:
+        return text
+    def swap(match):
+        return aliases.get(match.group(0).lower(), match.group(0))
+    return re.sub(r"[^\W\d_]+", swap, text)
+
+
 MAX_PARTS = 4
 _SPLIT_RE = re.compile(
     r"\s*(?:,(?!\d)|(?<!\d),)\s*|\s+(?:" + "|".join(re.escape(w) for w in sorted(L.SPLIT_WORDS, key=len, reverse=True))
@@ -740,11 +749,13 @@ def _split_sentence(text: str, whole: dict, workers, vendors) -> dict | None:
 
 
 def parse(text: str, language: str | None = None,
-          workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
+          workers: list[dict] | None = None, vendors: list[dict] | None = None,
+          item_aliases: dict | None = None) -> dict:
     """Parse a spoken sentence into one entry, several entries, or a question.
     workers/vendors (optional) are saved records used to match spoken names to
-    existing people: {"name": ..., "aliases": [...]}"""
-    text = (text or "").strip()
+    existing people: {"name": ..., "aliases": [...]}. item_aliases are spellings
+    the munshi taught us: {"cemnt": "cement"}."""
+    text = apply_item_aliases((text or "").strip(), item_aliases)
     whole = _parse_one(text, language, workers, vendors)
     if whole["kind"] == "entries" and len(whole["entries"]) == 1 and _SPLIT_RE.search(text):
         return _split_sentence(text, whole, workers, vendors) or whole

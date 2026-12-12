@@ -20,7 +20,7 @@ from . import lexicon as L
 from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, PERSON_TYPES, TYPES, missing_fields
 from .names import clean_name, match_name
 from .parser import (
-    EXTRA_QUESTION_TOPICS, detect_language, find_numbers, parse, party_kind, purpose_said, tokenize,
+    EXTRA_QUESTION_TOPICS, apply_item_aliases, detect_language, find_numbers, parse, party_kind, purpose_said, tokenize,
 )
 
 log = logging.getLogger("voice_ledger.ai")
@@ -360,10 +360,12 @@ def _unless_unclear(result: dict, text: str, language, workers, vendors) -> dict
     return result
 
 
-def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict]) -> dict:
+def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict],
+                item_aliases: dict | None = None) -> dict:
     """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
     problems: list[str] = []
     prompt = None
+    text = apply_item_aliases(text, item_aliases)
     rules = parse(text, language, workers=workers, vendors=vendors)
     if rules["kind"] == "command":
         return rules          # "last entry delete karo": the rules know these, no need to ask an AI

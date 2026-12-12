@@ -91,6 +91,12 @@ CREATE TABLE IF NOT EXISTS entry_history (
 
 CREATE INDEX IF NOT EXISTS idx_entry_history_entry ON entry_history(source, entry_id);
 
+-- Spellings the munshi corrected on the confirm card ("cemnt" -> cement), used the next time.
+CREATE TABLE IF NOT EXISTS item_aliases (
+    alias TEXT PRIMARY KEY,
+    item  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -180,7 +186,8 @@ def _is_empty(conn: sqlite3.Connection) -> bool:
 
 
 # Everything the ledger stores about the site. Settings (site name) are kept.
-LEDGER_TABLES = ("entry_history", "worker_attendance", "entries", "attendance", "workers", "vendors")
+LEDGER_TABLES = ("entry_history", "worker_attendance", "entries", "attendance", "workers", "vendors",
+                 "item_aliases")
 
 
 def reset_demo(conn: sqlite3.Connection) -> None:

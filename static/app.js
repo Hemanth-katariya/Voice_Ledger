@@ -1088,6 +1088,8 @@ function chooseType(type) {
 }
 
 function fillForm(entry) {
+  // What the app understood, before the munshi changes anything: a corrected spelling is learned from it.
+  card.parsed = { person: entry.person || null, vendor: entry.vendor || null, item: entry.item || null };
   card.askType = (entry.missing || []).includes("type");
   $("f-type").value = entry.type || "expense";
   $("f-amount").value = entry.amount != null ? String(entry.amount) : "";
@@ -1493,6 +1495,7 @@ async function saveCard() {
     } else {
       const saved = await api("POST", "/api/entries", {
         ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed, checks: true,
+        heard_as: card.parsed,
       });
       rememberSaved(saved);
     }

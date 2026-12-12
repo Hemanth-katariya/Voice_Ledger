@@ -15,8 +15,8 @@ from . import ai, answers, config, db, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
-    ATTENDANCE_FIELDS, _find_or_create, changed, fetch_entry, history_for, list_entries, load_people,
-    record_history, save_entry, save_warnings, update_entry,
+    ATTENDANCE_FIELDS, _find_or_create, changed, fetch_entry, history_for, learn_from_correction,
+    list_entries, load_item_aliases, load_people, record_history, save_entry, save_warnings, update_entry,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -147,8 +147,9 @@ def parse_sentence(body: ParseIn):
     with db.get_conn() as conn:
         workers = load_people(conn, "workers")
         vendors = load_people(conn, "vendors")
+        item_aliases = load_item_aliases(conn)
     # Sarvam -> Gemini -> rules; with no keys this is the rule parser straight away.
-    return ai.smart_parse(text, body.language, workers, vendors)
+    return ai.smart_parse(text, body.language, workers, vendors, item_aliases)
 
 
 class QuestionIn(BaseModel):
@@ -227,6 +228,7 @@ class EntryIn(BaseModel):
     spoken_text: str | None = None
     language: str | None = None
     date: str | None = None
+    heard_as: dict | None = None   # what the parser filled in before the munshi changed it
     confirm: bool = False   # true = the user saw the warnings and chose "Save anyway"
     checks: bool = False    # true = also warn about an unusual price or not enough cash in hand
 
@@ -237,6 +239,7 @@ def create_entry(body: EntryIn):
     day = _check_date(data.pop("date"))
     confirmed = data.pop("confirm")
     smart = data.pop("checks")
+    heard_as = data.pop("heard_as")
     try:
         entry = clean_entry(data)
     except EntryError as err:
@@ -247,7 +250,9 @@ def create_entry(body: EntryIn):
             # 409: not saved yet. The app shows these and offers "Save anyway".
             raise HTTPException(status_code=409, detail={
                 "message": " ".join(w["message"] for w in warnings), "warnings": warnings})
-        return save_entry(conn, entry, day)
+        saved = save_entry(conn, entry, day)
+        learn_from_correction(conn, saved, heard_as)
+        return saved
 
 
 @app.get("/api/entries")
