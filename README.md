@@ -83,6 +83,10 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 - **Audit trail:** the old version of every edited or deleted entry is kept. Edited entries show an "edited" tag, and the edit card lists the earlier versions.
 - **Learns from corrections:** if the supervisor fixes a name or an item on the card (heard "Rameez", saved "Ramesh"), the app remembers the heard spelling and gets it right next time.
 - **Export:** a button on the Ledger screen downloads what you see as a CSV that opens in Excel (Hindi and Telugu text intact, dates as DD/MM/YYYY).
+- **Interface language:** Settings > Interface language switches the labels, buttons and tiles between English, Hindi (Roman script) and Telugu. The first-run tip and every spoken word follow too.
+- **Install on the phone:** Chrome's "Add to Home screen" gives the app its own icon and full-screen window (web app manifest and icons; no service worker, on purpose).
+- **No internet:** a banner says so. An entry already on the confirm card can still be saved: it waits on the phone, is shown as "waiting to be sent", and goes to the server when the connection returns. Understanding a new sentence still needs the server.
+- **"Kal" entries:** "kal 3 mason aaye the" or "Ramesh ko kal 500 advance diya" are saved on yesterday's date, shown on the card with a "Use today" button.
 - **Demo reset:** Settings has a "Reset to demo data" button for events, off unless `DEMO_RESET=on` is set (see below).
 
 ## No-key mode and key mode
@@ -151,7 +155,7 @@ tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people
                and the off-script sentence bank (offscript_sentences.py, score_offscript.py)
 ```
 
-Run the tests (262 of them) inside the container:
+Run the tests (277 of them) inside the container:
 
 ```bash
 docker compose run --rm app python -m unittest discover -s tests
@@ -187,12 +191,14 @@ GET    /api/settings          PUT /api/settings  site name
 - Without a key, voice needs Chrome. Other browsers can type.
 - Attendance by name ("Ramesh aaj aaya") works for workers already saved. A new name is not made up from a sentence about attendance: add the worker with an advance or wages first. "5 mason aaye" still counts by trade.
 - "This week" means the last 7 days.
+- Saving offline works only for an entry already on the card (the sentence is understood by the server); the entry's time is the time it was sent.
+- Hindi labels are in Roman script (the same as the spoken Hindi); Telugu labels are in Telugu script.
 - Telugu without a key is best effort (basic words and numbers).
 - One site per install.
 
 ## Next steps
 
-- Install on the phone home screen.
+- A service worker so the app itself opens with no signal, and rule-based understanding on the phone.
 - Hindi and Telugu labels for every button, not only the spoken words.
 - Several sites under one owner, each with its own munshi.
 - Offline-first: save on the phone with no signal, sync later.
