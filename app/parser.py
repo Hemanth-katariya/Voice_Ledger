@@ -674,7 +674,12 @@ def _entry_type(tokens: list[Token], person: str | None, kind: str | None,
     got_money = _any(tokens, L.GOT) and (_any(tokens, L.MONEY) or (
         # "5000 mila sir se": an amount that "arrived", with nobody being paid
         has_amount and not person and _any(tokens, L.GOT_MONEY_ONLY)))
-    if (_any(tokens, L.RECEIVED) or got_money) and not has_item and not has_advance and not has_wage:
+    # "owner se 50 hazaar aaye": an amount that came from someone, with no workers, units
+    # or spending words, is money received ("aaye" alone could be workers arriving)
+    got_from = (has_amount and not person and _any(tokens, L.GOT) and _any(tokens, L.SE)
+                and not _any(tokens, L.TRADE_OF) and not _any(tokens, L.UNIT_OF)
+                and not _any(tokens, L.HIRE) and not _expense_details(tokens))
+    if (_any(tokens, L.RECEIVED) or got_money or got_from) and not has_item and not has_advance and not has_wage:
         return "cash_in"
     if kind == "vendor" and not has_item:
         return "shop_payment"          # "Balaji ko 5000 diye": money to a shop pays off udhaar

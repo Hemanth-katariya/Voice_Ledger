@@ -200,6 +200,7 @@ UNITS = {
     "truck": ["truck", "trucks", "ट्रक", "ట్రక్"],
     "kg": ["kg", "kilo", "kilos", "kilogram", "किलो", "కిలో", "కిలోలు"],
     "ton": ["ton", "tons", "tonne", "टन", "టన్", "టన్నులు"],
+    "quintal": ["quintal", "quintals", "kwintal", "kuintal", "kuntal", "क्विंटल", "कुंतल", "క్వింటాల్"],
     "piece": ["piece", "pieces", "pcs", "nag", "नग"],
     "feet": ["feet", "ft", "फीट", "అడుగులు"],
     "litre": ["litre", "liter", "litres", "ltr", "लीटर", "లీటర్"],
@@ -387,6 +388,10 @@ STOPWORDS = [
     "kiya", "kiye", "kar", "karo", "hua", "hue", "hui", "hai", "hain", "tha", "thi",
     "gaya", "gaye", "raha", "rahe", "wala", "wale", "for", "with", "today", "yesterday",
     "ab", "bhi", "to", "toh", "ok", "okay", "please", "save",
+    # "cement li Balaji se", "paid Suresh his wages": never part of a name
+    "li", "lia", "kharida", "kharide", "kharidi", "khareeda", "khareede", "khareedi",
+    "mangaya", "mangaye", "mangwaya", "his", "her", "their", "him",
+    "ली", "लिए", "लिये", "खरीदा", "खरीदे", "खरीदी", "मंगाया",
     # fillers people say before the sentence
     "achha", "accha", "acha", "achchha", "suno", "sunno", "sunna", "arre", "arey", "are", "haan", "han",
     "haa", "haanji", "yaar", "dekho", "chalo", "theek", "thik", "matlab", "bas", "hello", "hi", "hey",

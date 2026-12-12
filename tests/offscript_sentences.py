@@ -481,3 +481,15 @@ add(C, "aaj ka total kharcha batao", kind="question", question={"topic": "spend_
 add(C, "mere paas kitne paise hain", kind="question", question={"topic": "cash_in_hand"})
 one(C, "Balaji ko 3000 wapas kiye", "shop_payment", 3000, vendor="Balaji Traders")
 one(C, "bricks 2000 piece 16000", "material", 16000, item="brick", quantity=2000)
+
+# ---------------------------------------------------------------- fourth blind round
+C = "blind_round_4"
+one(C, "10 bori cement li Balaji se 4200 ki, udhaar pe", "material", 4200, item="cement", quantity=10,
+    unit="bag", vendor="Balaji Traders", payment="credit")
+one(C, "owner se 50 hazaar aaye", "cash_in", 50000)
+one(C, "seth ji se 1 lakh aaya", "cash_in", 100000)
+one(C, "paid Suresh his wages 3000 by gpay", "wage", 3000, person="Suresh", payment="upi")
+one(C, "sariya 2 quintal 13000 udhaar", "material", 13000, item="steel rod", quantity=2, unit="quintal",
+    payment="credit", missing=["vendor"])
+one(C, "Balaji se 2 trolley ret aayi 5000", "material", 5000, item="sand", quantity=2, vendor="Balaji Traders")
+add(C, "aaj 5 mason aaye", entries=[entry("attendance", attendance=[{"trade": "mason", "count": 5}])])
