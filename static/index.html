@@ -221,6 +221,15 @@
       <button type="button" id="set-test-voice" class="btn btn-light">🔊 Test voice</button>
     </div>
 
+    <div class="settings-block">
+      <span class="label" id="hf-label">Keep listening after save</span>
+      <div class="segmented segmented-two" role="radiogroup" aria-labelledby="hf-label">
+        <label><input type="radio" name="handsfree" value="on"><span>On</span></label>
+        <label><input type="radio" name="handsfree" value="off"><span>Off</span></label>
+      </div>
+      <p class="note">After each save the app says "Agla?" and listens again, so you can speak many entries in a row. Say "bas" or "stop" to end. It also stops after one silent wait.</p>
+    </div>
+
     <div class="settings-block settings-demo">
       <span class="label">Demo only: reset the ledger</span>
       <p class="note">Erases every entry, attendance record, worker and shop, then brings back the demo data. Use it between judges. Never on a site with real records.</p>

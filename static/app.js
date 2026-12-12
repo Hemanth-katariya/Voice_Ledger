@@ -81,6 +81,25 @@ const T_CMD = {
   no: { hi: "Nahi", en: "No", te: "వద్దు" },
 };
 
+// Hands-free mode: after a save the app asks for the next entry
+const T_NEXT = {
+  next: { hi: "Agla?", en: "Next?", te: "తరువాత?" },
+  bye: { hi: "Theek hai, band kar diya.", en: "Okay, stopped.", te: "సరే, ఆపేశాను." },
+  silent: { hi: "Kuch sunai nahi diya, isliye band kar diya.", en: "I heard nothing, so I stopped.",
+    te: "ఏమీ వినిపించలేదు, అందుకే ఆపేశాను." },
+};
+const STOP_WORDS = ["bas", "bas karo", "ho gaya", "hogaya", "band karo", "band kar do", "band", "stop", "khatam",
+  "done", "finish", "finished", "enough", "that's all", "that is all", "no more",
+  "बस", "बस करो", "हो गया", "बंद करो", "बंद", "स्टॉप", "खत्म", "खतम",
+  "ఆపు", "ఆపండి", "చాలు", "అయిపోయింది"];
+
+/** Short "bas" / "stop" style sentence that ends hands-free mode. */
+function isStopWord(text) {
+  const t = String(text || "").toLowerCase().replace(/[.,!?।]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t || t.split(" ").length > 4) return false;
+  return STOP_WORDS.some((w) => t === w || t.startsWith(w + " ") || t.endsWith(" " + w) || t.includes(" " + w + " "));
+}
+
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
   "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
@@ -111,6 +130,9 @@ function speechLang() {
 }
 function readBackOn() {
   return localStorage.getItem("readBack") !== "off";
+}
+function handsFreeOn() {
+  return localStorage.getItem("handsFree") === "on";
 }
 function langCode(lang) {
   const base = (lang || speechLang()).slice(0, 2);
@@ -810,6 +832,43 @@ async function onMicTap() {
   await understand(heard, { voice: true, id, language: lastSpeechLang });
 }
 
+/** Hands-free: say "Agla?" and listen once more. A stop word or one silent wait ends it. */
+async function handsFreeNext(lang) {
+  const id = newFlow();
+  hideAnswer();
+  await speak(T_NEXT.next[lang], lang);
+  if (!alive(id)) return;
+  homeListening = true;
+  setMicState("listening");
+  showLive("Listening… say bas to stop");
+  let heard;
+  try {
+    heard = await listen((t) => { if (alive(id)) showLive(t || "Listening… say bas to stop"); });
+  } catch (err) {
+    homeListening = false;
+    setMicState("idle");
+    showLive("");
+    toast(err.message, 4000);
+    return;
+  }
+  homeListening = false;
+  setMicState("idle");
+  if (!alive(id) || heard === null) { showLive(""); return; }
+  if (!heard) {
+    showLive("");
+    toast(T_NEXT.silent.en, 3500);
+    speak(T_NEXT.silent[lang], lang);
+    return;
+  }
+  if (isStopWord(heard)) {
+    showLive("");
+    speak(T_NEXT.bye[lang], lang);
+    return;
+  }
+  showLive(heard);
+  await understand(heard, { voice: true, id, language: lastSpeechLang });
+}
+
 async function onTypeSubmit(ev) {
   ev.preventDefault();
   const text = $("type-input").value.trim();
@@ -1353,6 +1412,10 @@ async function saveCard() {
     toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
     refreshAfterChange();
     if (queue.length) return openNextQueued(queue, voice, heard, lang);
+    if (voice && handsFreeOn() && voiceFlowOn()) {
+      await speak(T.saved[lang], lang);
+      return handsFreeNext(lang);
+    }
     speak(T.saved[lang], lang);
     return;
   }
@@ -1655,6 +1718,7 @@ function setRadio(name, value) {
 async function loadSettings() {
   setRadio("speechlang", speechLang());
   setRadio("readback", readBackOn() ? "on" : "off");
+  setRadio("handsfree", handsFreeOn() ? "on" : "off");
   try {
     const [settings, status] = await Promise.all([api("GET", "/api/settings"), api("GET", "/api/status")]);
     $("set-site").value = settings.site_name;
@@ -1808,6 +1872,10 @@ function init() {
   document.querySelectorAll('input[name="readback"]').forEach((r) => r.addEventListener("change", () => {
     localStorage.setItem("readBack", r.value);
     toast(r.value === "on" ? "Read-back on" : "Read-back off");
+  }));
+  document.querySelectorAll('input[name="handsfree"]').forEach((r) => r.addEventListener("change", () => {
+    localStorage.setItem("handsFree", r.value);
+    toast(r.value === "on" ? "Hands-free on: it will ask \"Agla?\" after each save" : "Hands-free off");
   }));
   $("set-test-voice").addEventListener("click", () => {
     if (!synth) { toast("This browser cannot speak. Try Chrome."); return; }
