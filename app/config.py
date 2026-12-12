@@ -23,6 +23,26 @@ DB_PATH = _text("DB_PATH", "/data/ledger.db")
 # off unless the owner turns it on with DEMO_RESET=on.
 DEMO_RESET = _text("DEMO_RESET", "").lower() in ("on", "1", "true", "yes")
 
+# Site PIN. Empty (the default) means no PIN. When set, each phone types it once.
+APP_PIN = (os.environ.get("APP_PIN") or "").strip()
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return max(1, int(_text(name, str(default))))
+    except ValueError:
+        return default
+
+
+# Most AI calls (Sarvam or Gemini) one device may make per minute, and the whole site per day.
+# Past either, the app uses browser speech and the rule parser instead, so it keeps working.
+AI_LIMIT_PER_MINUTE = _int("AI_LIMIT_PER_MINUTE", 20)
+AI_LIMIT_PER_DAY = _int("AI_LIMIT_PER_DAY", 1500)
+
+# Use the rule parser's answer when it is sure (known names, nothing missing), and ask the AI
+# only when it is not: quicker on the phone and fewer AI calls. Set RULES_FIRST=off to always ask.
+RULES_FIRST = _text("RULES_FIRST", "on").lower() not in ("off", "0", "false", "no")
+
 # Model names, checked against the Sarvam and Gemini docs on 30 Nov 2026.
 # Override them here if a provider renames or retires a model.
 SARVAM_STT_MODEL = _text("SARVAM_STT_MODEL", "saaras:v4")

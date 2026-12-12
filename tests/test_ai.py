@@ -57,11 +57,12 @@ class FakeHttp:
 
 class AiTestBase(unittest.TestCase):
     def setUp(self):
-        self.saved = (config.SARVAM_API_KEY, config.GEMINI_API_KEY, ai.make_client)
+        self.saved = (config.SARVAM_API_KEY, config.GEMINI_API_KEY, ai.make_client, config.RULES_FIRST)
         config.SARVAM_API_KEY, config.GEMINI_API_KEY = SARVAM_KEY, GEMINI_KEY
+        config.RULES_FIRST = False   # these tests check the AI chain; RulesFirstTest checks the shortcut
 
     def tearDown(self):
-        config.SARVAM_API_KEY, config.GEMINI_API_KEY, ai.make_client = self.saved
+        config.SARVAM_API_KEY, config.GEMINI_API_KEY, ai.make_client, config.RULES_FIRST = self.saved
 
     def use(self, fake: FakeHttp):
         ai.make_client = lambda timeout: httpx.Client(transport=httpx.MockTransport(fake), timeout=timeout)

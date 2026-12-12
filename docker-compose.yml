@@ -13,6 +13,10 @@ services:
       SARVAM_CHAT_MODEL: ${SARVAM_CHAT_MODEL:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       DEMO_RESET: ${DEMO_RESET:-}
+      APP_PIN: ${APP_PIN:-}
+      AI_LIMIT_PER_MINUTE: ${AI_LIMIT_PER_MINUTE:-}
+      AI_LIMIT_PER_DAY: ${AI_LIMIT_PER_DAY:-}
+      RULES_FIRST: ${RULES_FIRST:-}
     volumes:
       - ledger-data:/data
     restart: unless-stopped

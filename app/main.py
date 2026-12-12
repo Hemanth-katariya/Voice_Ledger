@@ -6,12 +6,12 @@ import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, answers, config, db, export, reports, summary
+from . import ai, answers, auth, config, db, export, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
@@ -30,6 +30,18 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Voice Ledger", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.middleware("http")
+async def site_pin(request, call_next):
+    """With APP_PIN set, the ledger and the AI need the site PIN (once per browser).
+    The page, script and icons stay public: they hold no ledger data."""
+    path = request.url.path
+    if (path.startswith("/api/") and path not in auth.OPEN_PATHS
+            and not auth.is_unlocked(request)):
+        return JSONResponse({"detail": "Enter the site PIN.", "pin": True}, status_code=401,
+                            headers={"Cache-Control": "no-store"})
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -87,11 +99,49 @@ def status():
         "today": db.today_str(),
         "keys": {"sarvam": sarvam, "gemini": gemini},  # true/false only, never the key
         "demo_reset": config.DEMO_RESET,
+        "pin_required": auth.pin_required(),
         "modes": {
             "speech": "sarvam" if sarvam else "browser",
             "understanding": understanding,
         },
     }
+
+
+# ---------------------------------------------------------------- site PIN
+
+class PinIn(BaseModel):
+    pin: str = ""
+
+
+@app.get("/api/session")
+def session(request: Request):
+    return {"pin_required": auth.pin_required(), "unlocked": auth.is_unlocked(request)}
+
+
+@app.post("/api/pin")
+def enter_pin(body: PinIn, request: Request, response: Response):
+    """Right PIN -> a signed pass for this browser, kept for a year."""
+    if not auth.pin_required():
+        return {"unlocked": True}
+    client = auth.client_id(request)
+    wait = auth.wait_seconds(client)
+    if wait:
+        minutes = max(1, round(wait / 60))
+        raise HTTPException(status_code=429,
+                            detail=f"Too many wrong tries. Wait {minutes} minute{'s' if minutes > 1 else ''} and try again.")
+    if not auth.check_pin(body.pin):
+        auth.record_wrong(client)
+        raise HTTPException(status_code=401, detail="Wrong PIN. Try again.")
+    response.set_cookie(auth.COOKIE, auth.pass_value(), max_age=auth.PASS_DAYS * 24 * 3600,
+                        httponly=True, samesite="lax", secure=auth.is_https(request), path="/")
+    return {"unlocked": True}
+
+
+@app.post("/api/pin/lock")
+def lock(request: Request, response: Response):
+    """Sign this browser out (Settings > Lock this phone)."""
+    response.delete_cookie(auth.COOKIE, path="/", httponly=True, samesite="lax", secure=auth.is_https(request))
+    return {"unlocked": not auth.pin_required()}
 
 
 def _check_date(date: str | None) -> str:
@@ -145,7 +195,7 @@ class ParseIn(BaseModel):
 
 
 @app.post("/api/parse")
-def parse_sentence(body: ParseIn):
+def parse_sentence(body: ParseIn, request: Request):
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Nothing was heard. Please speak or type again.")
@@ -156,7 +206,9 @@ def parse_sentence(body: ParseIn):
         vendors = load_people(conn, "vendors")
         item_aliases = load_item_aliases(conn)
     # Sarvam -> Gemini -> rules; with no keys this is the rule parser straight away.
-    return ai.smart_parse(text, body.language, workers, vendors, item_aliases)
+    client = auth.client_id(request)
+    return ai.smart_parse(text, body.language, workers, vendors, item_aliases,
+                          allow_ai=lambda: auth.ai_allowed(client))
 
 
 class QuestionIn(BaseModel):
@@ -177,7 +229,7 @@ class AskIn(BaseModel):
 
 
 @app.post("/api/ask")
-def ask(body: AskIn):
+def ask(body: AskIn, request: Request):
     """Answer a question. Send the parsed question from /api/parse, or just the text."""
     text = body.text.strip()
     with db.get_conn() as conn:
@@ -187,8 +239,9 @@ def ask(body: AskIn):
         else:
             if not text:
                 raise HTTPException(status_code=400, detail="Ask a question, for example: aaj kitna kharcha hua?")
+            client = auth.client_id(request)
             parsed = ai.smart_parse(text[:500], body.language, load_people(conn, "workers"),
-                                    load_people(conn, "vendors"))
+                                    load_people(conn, "vendors"), allow_ai=lambda: auth.ai_allowed(client))
             if parsed["kind"] != "question":
                 raise HTTPException(status_code=400,
                                     detail="That sounds like an entry, not a question. Tap the mic to add it.")
@@ -201,7 +254,7 @@ MAX_AUDIO_BYTES = 5 * 1024 * 1024   # about 30 s of speech is well under 1 MB
 
 
 @app.post("/api/transcribe")
-def transcribe(audio: UploadFile = File(...)):
+def transcribe(request: Request, audio: UploadFile = File(...)):
     """Recorded speech -> text with Sarvam. Needs SARVAM_API_KEY; the app uses browser speech without it."""
     if not config.SARVAM_API_KEY:
         raise HTTPException(status_code=400, detail="SARVAM_API_KEY not set. Using browser speech instead.")
@@ -210,6 +263,8 @@ def transcribe(audio: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="No audio was recorded. Please try again.")
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="That recording is too long. Say one entry at a time.")
+    if not auth.ai_allowed(auth.client_id(request)):
+        raise HTTPException(status_code=429, detail="Voice AI limit reached for now. Using browser speech instead.")
     try:
         return ai.transcribe(data, audio.filename, audio.content_type)
     except ai.AIError as err:

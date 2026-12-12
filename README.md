@@ -101,6 +101,8 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 - **No internet:** a banner says so. An entry already on the confirm card can still be saved: it waits on the phone, is shown as "waiting to be sent", and goes to the server when the connection returns. Understanding a new sentence still needs the server.
 - **"Kal" entries:** "kal 3 mason aaye the" or "Ramesh ko kal 500 advance diya" are saved on yesterday's date, shown on the card with a "Use today" button.
 - **Demo reset:** Settings has a "Reset to demo data" button for events, off unless `DEMO_RESET=on` is set (see below).
+- **Site PIN:** with `APP_PIN` set, a phone types the PIN once (like a UPI PIN, no email or password) and is remembered for a year, at the site or at home. Without the PIN nobody can see the ledger, add to it or use the AI. Settings > "Lock this phone" signs one phone out; changing `APP_PIN` signs them all out. Wrong tries are limited (5 per phone per 10 minutes, 50 an hour for everyone). With no `APP_PIN` (a fresh clone) there is no PIN screen.
+- **AI cost control:** the rule parser answers first when it is sure (amount said, nothing missing, a saved name); only unclear sentences go to the AI. Each phone is also limited to 20 AI calls a minute and the site to 1,500 a day; past that the app quietly uses browser speech and the rules.
 
 ## No-key mode and key mode
 
@@ -109,7 +111,7 @@ Everything works with no keys. Keys make speech and understanding better.
 | | No key (default) | With keys |
 |---|---|---|
 | Speech to text | Chrome's Web Speech API, language set in Settings | Audio recorded in the browser and sent to **Sarvam** (`saaras:v4`), which detects the language by itself |
-| Understanding the sentence | Rule-based parser (Hindi in Roman and Devanagari, English, basic Telugu) | **Sarvam** `sarvam-105b`, then **Gemini** if Sarvam fails, then the rules |
+| Understanding the sentence | Rule-based parser (Hindi in Roman and Devanagari, English, basic Telugu) | The rules when they are sure; otherwise **Sarvam** `sarvam-105b`, then **Gemini** if Sarvam fails, then the rules |
 | Reading back | Browser speech synthesis | Same |
 
 The status line at the bottom of the home screen shows the current mode, for example *"Speech: browser (Hindi) · Understanding: basic rules (AI key not set)"*.
@@ -126,7 +128,11 @@ All are optional. With none set, the app runs in no-key mode. They are listed wi
 | `GEMINI_API_KEY` | Google AI Studio key: Gemini, used if Sarvam understanding fails | not set: rules |
 | `SITE_NAME` | Site name shown on the home screen (can also be changed in Settings) | `Demo Site` |
 | `DB_PATH` | SQLite file location (only change it when running outside Docker) | `/data/ledger.db` |
-| `DEMO_RESET` | Set to `on` to enable Settings > "Reset to demo data", which erases everything and restores the demo ledger. The site has no login, so leave it empty on any site with real records | off |
+| `APP_PIN` | Site PIN (digits). Each phone types it once; changing it signs every phone out | not set: no PIN |
+| `DEMO_RESET` | Set to `on` to enable Settings > "Reset to demo data", which erases everything and restores the demo ledger. Leave it empty on any site with real records | off |
+| `AI_LIMIT_PER_MINUTE` | Most AI calls (speech or understanding) one phone may make per minute | `20` |
+| `AI_LIMIT_PER_DAY` | Most AI calls for the whole site per day | `1500` |
+| `RULES_FIRST` | `on`: use the rules when they are sure and ask the AI only when not. `off`: always ask the AI | `on` |
 | `SARVAM_STT_MODEL` | Sarvam speech model, in case it is renamed | `saaras:v4` |
 | `SARVAM_CHAT_MODEL` | Sarvam chat model | `sarvam-105b` |
 | `GEMINI_MODEL` | Gemini model | `gemini-3.5-flash-lite` |
@@ -158,17 +164,18 @@ app/
   parser.py    rule-based parser          lexicon.py  keyword and number lists (Roman, Devanagari, Telugu)
   names.py     name matching (रमेश = Ramesh, Balaji = Balaji Traders)
   ai.py        Sarvam speech, Sarvam then Gemini parsing, fallback chain
+  auth.py      site PIN, signed pass, wrong-try and AI usage limits
   entries.py   checking, saving, editing, warnings
   answers.py   spoken answers in Hindi, Telugu, English
   reports.py   totals shared by tiles, answers and People
   summary.py   WhatsApp summary
   db.py        schema, settings, seed data
 static/        index.html, style.css, app.js
-tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages,
+tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages, PIN,
                and the off-script sentence bank (offscript_sentences.py, score_offscript.py)
 ```
 
-Run the tests (285 of them) inside the container:
+Run the tests (302 of them) inside the container:
 
 ```bash
 docker compose run --rm app python -m unittest discover -s tests
@@ -179,6 +186,7 @@ Score the rule parser (no AI) on the bank of unscripted sentences: `python tests
 ## API
 
 ```
+GET    /api/session           {pin_required, unlocked}    POST /api/pin {pin}    POST /api/pin/lock
 GET    /api/status            modes, site name, which keys are set (true/false only)
 POST   /api/transcribe        audio -> {text, language}; 400 "SARVAM_API_KEY not set" without a key
 POST   /api/parse             {text, language} -> entries or a question
@@ -207,13 +215,13 @@ GET    /api/settings          PUT /api/settings  site name
 - Saving offline works only for an entry already on the card (the sentence is understood by the server); the entry's time is the time it was sent.
 - Hindi labels are in Roman script (the same as the spoken Hindi); Telugu labels are in Telugu script.
 - Telugu without a key is best effort (basic words and numbers).
-- One site per install.
+- One site per install, with one shared PIN: the app does not yet know which person made an entry.
 
 ## Next steps
 
 - A service worker so the app itself opens with no signal, and rule-based understanding on the phone.
 - Hindi and Telugu labels for every button, not only the spoken words.
-- Several sites under one owner, each with its own munshi.
+- Several sites under one owner, each with its own munshi and a PIN per person, so every entry shows who made it and only the owner can delete.
 - Offline-first: save on the phone with no signal, sync later.
 - Photo of the bill attached to a material entry.
 - An automatic daily WhatsApp summary to the owner, and alerts for unusual spending.

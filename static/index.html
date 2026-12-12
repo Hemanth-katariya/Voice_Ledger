@@ -14,6 +14,17 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <div id="pin-screen" class="pin-screen" hidden>
+    <form id="pin-form" class="pin-box" autocomplete="off">
+      <h1 class="pin-title">Voice Ledger</h1>
+      <label for="pin-input" class="pin-label">Enter the site PIN</label>
+      <input id="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12"
+             autocomplete="current-password" required>
+      <p id="pin-error" class="banner banner-error" role="alert" hidden></p>
+      <button type="submit" id="pin-go" class="btn btn-save">Open</button>
+      <p class="note">You type it once on this phone. Ask the site owner for the PIN.</p>
+    </form>
+  </div>
   <div class="app">
    <main id="view-home" class="view">
     <header class="top">
@@ -252,6 +263,12 @@
         <label><input type="radio" name="handsfree" value="off"><span>Off</span></label>
       </div>
       <p class="note">After each save the app says "Agla?" and listens again, so you can speak many entries in a row. Say "bas" or "stop" to end. It also stops after one silent wait.</p>
+    </div>
+
+    <div id="lock-block" class="settings-block" hidden>
+      <span class="label">Site PIN</span>
+      <p class="note">This phone remembers the PIN. Lock it if the phone is shared or lost: the PIN is asked again next time.</p>
+      <button type="button" id="lock-btn" class="btn btn-light">🔒 Lock this phone</button>
     </div>
 
     <div class="settings-block settings-demo">

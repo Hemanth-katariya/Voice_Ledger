@@ -19,7 +19,7 @@ import httpx
 from . import config
 from . import lexicon as L
 from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, PERSON_TYPES, TYPES, missing_fields
-from .names import clean_name, match_name
+from .names import clean_name, exact_match, match_name
 from .parser import (
     EXTRA_QUESTION_TOPICS, apply_item_aliases, detect_language, find_numbers, parse, party_kind, purpose_said, tokenize,
 )
@@ -368,9 +368,37 @@ def _gave_up(result: dict) -> bool:
     return result["kind"] == "question" and (result.get("question") or {}).get("topic") == "help"
 
 
+def rules_sure(result: dict, workers: list[dict], vendors: list[dict]) -> bool:
+    """Is the rule parser's answer complete enough to use without asking an AI?
+    Every entry has its amount and nothing missing, any name is someone already saved,
+    and the type came from a word that was said (not the "other expense" fallback)."""
+    if result["kind"] == "question":
+        return (result.get("question") or {}).get("topic") not in (None, "help")
+    if result["kind"] != "entries" or not result["entries"]:
+        return False
+    for e in result["entries"]:
+        if e.get("missing"):
+            return False
+        if e["type"] == "attendance":
+            if not e.get("attendance"):
+                return False
+            continue
+        if not e.get("amount"):
+            return False
+        if e["type"] == "expense" and e.get("category") in (None, "other") and not e.get("item"):
+            return False
+        if e.get("person") and not exact_match(e["person"], workers):
+            return False
+        if e.get("vendor") and not exact_match(e["vendor"], vendors):
+            return False
+    return True
+
+
 def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict],
-                item_aliases: dict | None = None) -> dict:
-    """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
+                item_aliases: dict | None = None, allow_ai=None) -> dict:
+    """Rules when they are sure, else Sarvam -> Gemini -> rules.
+    allow_ai: asked once, just before the first AI call; False (usage limit) means rules only.
+    Adds 'ai_note' when an AI was tried and failed."""
     problems: list[str] = []
     prompt = None
     text = apply_item_aliases(text, item_aliases)
@@ -381,9 +409,17 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
     if rules["kind"] == "question" and (q.get("topic") in EXTRA_QUESTION_TOPICS
                                         or q.get("day") in ("week", "date", "today")):
         return rules          # "is hafte kitna", "Ramesh ka hisaab": the AI prompt does not know these
+    if config.RULES_FIRST and rules_sure(rules, workers, vendors):
+        return rules          # quicker, and no AI call: "Ramesh ko 500 advance diya"
+    asked = False
     for source, key_name, call in PROVIDERS:
         if not getattr(config, key_name):
             continue
+        if not asked:
+            asked = True
+            if allow_ai is not None and not allow_ai():
+                rules["ai_note"] = "AI limit reached for now. Used basic rules."
+                return rules
         prompt = prompt or _prompt(workers, vendors)
         try:
             result = to_result(call(prompt, text), text, language, workers, vendors, source)

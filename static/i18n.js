@@ -500,6 +500,42 @@
  "Days × daily rate, minus advances and wages paid = still to pay. Say \"Ramesh aaj aaya\" to mark a day and \"Ramesh ki dihadi 800 hai\" to set a rate. Without a rate, days present = days this worker's trade was marked present.": {
   "hi": "Din × dihadi, minus advance aur di hui mazdoori = abhi dena baaki. Din likhne ke liye boliye \"Ramesh aaj aaya\", dihadi tay karne ke liye \"Ramesh ki dihadi 800 hai\".",
   "te": "రోజులు × రోజు కూలి, అడ్వాన్స్ మరియు ఇచ్చిన కూలి తీసేస్తే = ఇంకా ఇవ్వాల్సింది. రోజు నమోదుకు \"Ramesh aaj aaya\", రోజు కూలి పెట్టడానికి \"Ramesh ki dihadi 800 hai\" అనండి."
+ },
+ "Enter the site PIN": {
+  "hi": "Site ka PIN daaliye",
+  "te": "సైట్ PIN ఎంటర్ చేయండి"
+ },
+ "Enter the site PIN.": {
+  "hi": "Site ka PIN daaliye.",
+  "te": "సైట్ PIN ఎంటర్ చేయండి."
+ },
+ "Open": {
+  "hi": "Kholiye",
+  "te": "తెరవండి"
+ },
+ "You type it once on this phone. Ask the site owner for the PIN.": {
+  "hi": "Is phone par sirf ek baar daalna hai. PIN site ke maalik se poochhiye.",
+  "te": "ఈ ఫోన్‌లో ఒక్కసారి మాత్రమే టైప్ చేయాలి. PIN కోసం సైట్ యజమానిని అడగండి."
+ },
+ "Wrong PIN. Try again.": {
+  "hi": "PIN galat hai. Phir se daaliye.",
+  "te": "PIN తప్పు. మళ్ళీ ప్రయత్నించండి."
+ },
+ "Could not check the PIN. Try again.": {
+  "hi": "PIN check nahi hua. Phir se koshish kijiye.",
+  "te": "PIN చెక్ కాలేదు. మళ్ళీ ప్రయత్నించండి."
+ },
+ "Site PIN": {
+  "hi": "Site ka PIN",
+  "te": "సైట్ PIN"
+ },
+ "This phone remembers the PIN. Lock it if the phone is shared or lost: the PIN is asked again next time.": {
+  "hi": "Yeh phone PIN yaad rakhta hai. Phone kisi aur ke paas ho ya kho jaaye to lock kijiye: agli baar PIN phir poochha jaayega.",
+  "te": "ఈ ఫోన్ PIN గుర్తుంచుకుంటుంది. ఫోన్ ఇతరులతో పంచుకున్నా లేదా పోయినా లాక్ చేయండి: తర్వాత PIN మళ్ళీ అడుగుతుంది."
+ },
+ "🔒 Lock this phone": {
+  "hi": "🔒 Is phone ko lock karein",
+  "te": "🔒 ఈ ఫోన్‌ను లాక్ చేయండి"
  }
 };
   /*END*/

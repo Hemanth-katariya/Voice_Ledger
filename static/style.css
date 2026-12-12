@@ -504,3 +504,39 @@ body.sheet-open { overflow: hidden; }
 .banner-warn { background: #fff4d6; color: #4a3500; border: 3px solid var(--amber); }
 .banner-warn p { margin: 0; }
 .banner-warn p + p { margin-top: 6px; }
+
+/* ---------------------------------------------------------------- site PIN */
+.pin-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.pin-screen[hidden] { display: none; }
+.pin-box {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--card);
+  border: 2px solid var(--brand);
+  border-radius: var(--radius);
+  padding: 24px 20px;
+}
+.pin-title { margin: 0; font-size: 28px; color: var(--brand); }
+.pin-label { font-size: 22px; font-weight: 800; }
+#pin-input {
+  font-size: 32px;
+  letter-spacing: 0.4em;
+  text-align: center;
+  min-height: 64px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 0 12px;
+}
+#pin-input:focus-visible { outline: 4px solid #1f4fbf; outline-offset: 2px; }

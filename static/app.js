@@ -206,6 +206,52 @@ function toast(message, ms = 2800) {
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 
+// ---------------------------------------------------------------- site PIN
+// With APP_PIN set on the server, each browser types the PIN once; the server then keeps a
+// signed pass in a cookie for a year. Any "PIN needed" answer brings this screen back.
+function showPinScreen() {
+  const screen = $("pin-screen");
+  if (!screen.hidden) return;
+  screen.hidden = false;
+  document.body.classList.add("sheet-open");
+  $("pin-error").hidden = true;
+  $("pin-input").value = "";
+  setTimeout(() => $("pin-input").focus(), 50);
+}
+
+async function onPinSubmit(ev) {
+  ev.preventDefault();
+  const pin = $("pin-input").value.trim();
+  if (!pin) return;
+  $("pin-go").disabled = true;
+  try {
+    const res = await fetch("/api/pin", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin }),
+    });
+    let data = null;
+    try { data = await res.json(); } catch { /* empty */ }
+    if (!res.ok) {
+      $("pin-error").textContent = tr((data && data.detail) || "Could not check the PIN. Try again.");
+      $("pin-error").hidden = false;
+      $("pin-input").value = "";
+      $("pin-input").focus();
+      return;
+    }
+    location.reload();                 // open the app fresh, with this phone's pass
+  } catch {
+    $("pin-error").textContent = tr("Could not reach the server. Check the connection and try again.");
+    $("pin-error").hidden = false;
+  } finally {
+    $("pin-go").disabled = false;
+  }
+}
+
+async function lockThisPhone() {
+  try { await fetch("/api/pin/lock", { method: "POST", cache: "no-store" }); } catch { /* offline */ }
+  showPinScreen();
+}
+
 async function api(method, url, body) {
   const opts = { method, cache: "no-store", headers: {} };
   if (body !== undefined) {
@@ -222,6 +268,12 @@ async function api(method, url, body) {
   }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
+  if (res.status === 401 && data && data.pin) {
+    showPinScreen();
+    const locked = new Error(tr("Enter the site PIN."));
+    locked.pin = true;                 // not a real failure: the PIN screen is showing
+    throw locked;
+  }
   if (!res.ok) {
     const d = data && data.detail;
     const message = typeof d === "string" ? d
@@ -533,6 +585,7 @@ async function listenSarvam(onInterim, pauseMs) {
         let data = null;
         try { data = await res.json(); } catch { /* empty */ }
         if (aborted) return resolve(null);
+        if (res.status === 401 && data && data.pin) { showPinScreen(); return resolve(null); }
         if (!res.ok) throw new Error((data && data.detail) || `Sarvam speech failed (${res.status})`);
         lastSpeechLang = data.language || null;
         resolve((data.text || "").trim());
@@ -1618,7 +1671,7 @@ async function flushPending() {
         await api("POST", "/api/entries", payload);
         sent += 1;
       } catch (err) {
-        if (err.network) break;
+        if (err.network || err.pin) break;   // keep it on the phone until the connection or PIN is back
         const codes = (err.warnings || []).map((w) => w.code);
         if (err.warnings && codes.includes("duplicate")) {
           // The first try reached the server before the connection dropped: it is already saved.
@@ -2011,6 +2064,7 @@ async function loadSettings() {
       ["Sarvam (voice + understanding)", status.keys.sarvam],
       ["Gemini (backup understanding)", status.keys.gemini],
     ];
+    $("lock-block").hidden = !status.pin_required;
     $("reset-btn").disabled = !status.demo_reset;
     $("reset-off").hidden = Boolean(status.demo_reset);
     $("reset-confirm").hidden = true;
@@ -2130,6 +2184,8 @@ function init() {
   $("btn-delete").addEventListener("click", showDeleteConfirm);
   $("btn-delete-no").addEventListener("click", () => { hideDeleteConfirm(); $("btn-delete").focus(); });
   $("btn-delete-yes").addEventListener("click", deleteTarget);
+  $("pin-form").addEventListener("submit", onPinSubmit);
+  $("lock-btn").addEventListener("click", lockThisPhone);
   $("reset-btn").addEventListener("click", () => { $("reset-confirm").hidden = false; $("reset-no").focus(); });
   $("reset-no").addEventListener("click", () => { $("reset-confirm").hidden = true; $("reset-btn").focus(); });
   $("reset-yes").addEventListener("click", resetDemo);
