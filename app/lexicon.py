@@ -302,6 +302,35 @@ EDIT_CUE_WORDS = ["tha", "thi", "the", "karo", "kar", "kardo", "badlo", "badal",
                   "था", "थी", "थे", "करो", "कर", "बदलो", "बदल", "चाहिए",
                   "చేయి", "మార్చు", "ఉండాలి", "అని"]
 
+# ---------------------------------------------------------------- voice navigation
+# "ledger kholo", "settings", "summary bhejo", "WhatsApp pe bhejo"
+
+OPEN_WORDS = ["kholo", "khol", "kholiye", "kholna", "dikhao", "dikha", "dikhaiye", "dikhana", "dekho", "dekhna",
+              "open", "show", "go", "goto", "jao", "jaao", "chalo", "le",
+              "खोलो", "खोल", "खोलिए", "दिखाओ", "दिखा", "दिखाइए", "देखो", "जाओ", "चलो",
+              "చూపించు", "చూపించండి", "తెరువు", "తెరవండి", "వెళ్ళు", "చూడు"]
+# Screens, by the word that names them. "soft" words also mean other things
+# ("Ramesh ka hisaab"), so they only open a screen together with an opening word.
+SCREEN_WORDS = {
+    "ledger": ["ledger", "लेजर", "లెడ్జర్", "register", "रजिस्टर"],
+    "people": ["people", "workers", "worker", "vendors", "vendor", "shops", "logon", "लोगों", "पीपल",
+               "పీపుల్", "మనుషులు", "వర్కర్లు"],
+    "summary": ["summary", "saaransh", "sarans", "report", "सारांश", "समरी", "రిపోర్ట్", "సారాంశం", "సమ్మరీ"],
+    "settings": ["settings", "setting", "सेटिंग", "सेटिंग्स", "సెట్టింగ్స్", "సెట్టింగ్"],
+    "home": ["home", "ghar", "होम", "घर", "హోమ్", "మొదటి"],
+}
+SOFT_SCREEN_WORDS = {
+    "ledger": ["hisaab", "hisab", "khata", "khaata", "हिसाब", "खाता", "ఖాతా", "లెక్కలు"],
+    "people": ["log", "लोग"],
+}
+SHARE_WORDS = ["bhejo", "bhej", "bhejna", "send", "share", "sharing", "bhejiye", "भेजो", "भेज", "भेजिए",
+               "పంపు", "పంపండి", "షేర్"]
+WHATSAPP_WORDS = ["whatsapp", "whatsap", "watsapp", "व्हाट्सएप", "वॉट्सऐप", "व्हाट्सऐप", "వాట్సాప్"]
+# Small words that may sit around a screen name without changing what it means
+NAV_FILLER_WORDS = ["pe", "par", "per", "mein", "me", "ko", "ka", "ki", "ke", "to", "the", "my", "please",
+                    "screen", "page", "ab", "pls", "on", "a", "us", "wapas", "back",
+                    "पर", "पे", "में", "को", "का", "की", "के", "स्क्रीन", "पेज", "वापस"]
+
 # ---------------------------------------------------------------- names
 
 PARTICLE_KO = ["ko", "को", "కి", "కు"]          # name before it is the person
@@ -416,6 +445,12 @@ EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 SPLIT = _set(SPLIT_WORDS)
+OPEN = _set(OPEN_WORDS)
+SCREEN_OF = _rev(SCREEN_WORDS)
+SOFT_SCREEN_OF = _rev(SOFT_SCREEN_WORDS)
+SHARE = _set(SHARE_WORDS)
+WHATSAPP = _set(WHATSAPP_WORDS)
+NAV_FILLER = _set(NAV_FILLER_WORDS)
 DELETE = _set(DELETE_WORDS)
 UNDO = _set(UNDO_WORDS)
 WRONG = _set(WRONG_WORDS)
@@ -441,4 +476,5 @@ ALL_KEYWORDS = (
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
     | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
+    | frozenset(SCREEN_OF) | frozenset(SOFT_SCREEN_OF) | SHARE | WHATSAPP
 )

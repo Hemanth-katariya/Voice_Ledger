@@ -368,3 +368,21 @@ one(C, "chai 120 karo", "expense", 120, category="food")
 add(C, "hatao", kind="unclear")
 add(C, "600", kind="unclear")
 add(C, "delete", kind="unclear")
+
+# ---------------------------------------------------------------- voice navigation
+C = "navigation"
+for _text, _screen in [
+    ("ledger kholo", "ledger"), ("hisaab dikhao", "ledger"), ("open the ledger", "ledger"), ("लेजर खोलो", "ledger"),
+    ("khata kholo", "ledger"), ("settings", "settings"), ("settings kholo", "settings"), ("open settings", "settings"),
+    ("सेटिंग्स खोलो", "settings"), ("సెట్టింగ్స్ చూపించు", "settings"), ("home", "home"), ("go home", "home"),
+    ("home jao", "home"), ("होम", "home"), ("people dikhao", "people"), ("show workers", "people"),
+    ("log dikhao", "people"), ("summary kholo", "summary"), ("show summary", "summary"), ("सारांश दिखाओ", "summary"),
+]:
+    add(C, _text, kind="command", command={"action": "open", "screen": _screen})
+for _text in ["summary bhejo", "WhatsApp pe bhejo", "send summary", "send summary on whatsapp",
+              "whatsapp par summary bhejo", "share summary", "समरी भेजो", "व्हाट्सएप पर भेजो", "సమ్మరీ పంపండి"]:
+    add(C, _text, kind="command", command={"action": "share_summary"})
+add(C, "Ramesh ka hisaab dikhao", kind="unclear")
+add(C, "hisaab", kind="unclear")
+one(C, "aaj 5 log aaye", "attendance", None)
+ask(C, "aaj kitna kharcha hua", "spend_today")

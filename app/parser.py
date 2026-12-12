@@ -342,11 +342,47 @@ def _result(kind: str, lang: str, entries=None, question=None, command=None) -> 
 
 # ---------------------------------------------------------------- commands
 
+def _parse_navigation(tokens: list[Token]) -> dict | None:
+    """"ledger kholo", "settings", "summary bhejo", "WhatsApp pe bhejo". Only when the
+    sentence is about nothing else: "Ramesh ka hisaab" is a question, not "open the ledger"."""
+    keys = [t.key for t in tokens]
+    opens = any(_find(k, L.OPEN) is not None for k in keys)
+    shares = any(_find(k, L.SHARE) is not None for k in keys)
+    whatsapp = any(_find(k, L.WHATSAPP) is not None for k in keys)
+    screen = None
+    for k in keys:
+        found = _find(k, L.SCREEN_OF) or (_find(k, L.SOFT_SCREEN_OF) if opens else None)
+        if found:
+            screen = found
+            break
+
+    # Every other word must be an opening word, a sharing word or a small filler: a name or
+    # an item means the sentence is about something else.
+    for k in keys:
+        if (_find(k, L.OPEN) is not None or _find(k, L.SHARE) is not None or k in L.NAV_FILLER
+                or _find(k, L.SCREEN_OF) is not None or _find(k, L.SOFT_SCREEN_OF) is not None
+                or _find(k, L.WHATSAPP) is not None or k in L.STOP):
+            continue
+        return None
+
+    if whatsapp or (shares and screen in (None, "summary")):
+        if whatsapp or screen == "summary":
+            return {"action": "share_summary", "amount": None}
+        return None
+    if screen:
+        return {"action": "open", "screen": screen, "amount": None}
+    return None
+
+
 def _parse_command(tokens: list[Token], amounts, counts, person: str | None) -> dict | None:
     """Spoken commands about the entry just saved: "last entry delete karo",
     "nahi 600 tha". Returns {"action": ..., "amount": ...} or None."""
     if counts or any(t.key in L.QUESTION for t in tokens):
         return None
+    if not amounts:
+        nav = _parse_navigation(tokens)
+        if nav:
+            return nav
     amount = _pick_amount(amounts)
     ledger_words = _says_something_ledger(tokens, None, bool(amounts)) or person
     if amount and not ledger_words:

@@ -55,6 +55,20 @@ const UNCLEAR = {
   te: { text: "అర్థం కాలేదు. ఇలా చెప్పండి: రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను.",
     examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను", "టీ 120", "ఈరోజు ఎంత ఖర్చు అయింది"] },
 };
+const T_NAV = {
+  opening: { hi: "{screen} khol raha hoon.", en: "Opening {screen}.", te: "{screen} తెరుస్తున్నాను." },
+  atHome: { hi: "Aap home par hi hain.", en: "You are already on the home screen.", te: "మీరు ఇప్పటికే హోమ్‌లో ఉన్నారు." },
+  sharing: { hi: "Summary taiyaar hai. WhatsApp ka hara button dabaiye.",
+    en: "The summary is ready. Tap the green WhatsApp button.",
+    te: "సమ్మరీ సిద్ధంగా ఉంది. పచ్చని WhatsApp బటన్ నొక్కండి." },
+  screens: {
+    ledger: { hi: "Ledger", en: "the ledger", te: "లెడ్జర్" },
+    people: { hi: "People", en: "People", te: "పీపుల్" },
+    summary: { hi: "Summary", en: "the summary", te: "సమ్మరీ" },
+    settings: { hi: "Settings", en: "Settings", te: "సెట్టింగ్స్" },
+    home: { hi: "Home", en: "home", te: "హోమ్" },
+  },
+};
 const SAID_LABEL = { hi: "Aapne kaha", en: "You said", te: "మీరు చెప్పారు" };
 const ASKED_LABEL = "You asked";
 
@@ -667,11 +681,28 @@ function newestRow(rows, last) {
   return found.length ? found : null;
 }
 
+/** "ledger kholo", "summary bhejo": go to the screen. Sharing opens the summary; WhatsApp needs a tap. */
+function runNavigation(cmd, say, lang) {
+  const screen = cmd.action === "share_summary" ? "summary" : cmd.screen;
+  if (screen === "home") return say(T_NAV.atHome[lang]);
+  const name = (T_NAV.screens[screen] || {})[lang] || screen;
+  if (cmd.action === "share_summary") {
+    location.hash = "#summary";
+    toast(T_NAV.sharing.en, 5000);
+    setTimeout(() => speak(T_NAV.sharing[lang], lang), 250);   // after the screen change, which stops speech
+    return;
+  }
+  toast(T_NAV.opening.en.replace("{screen}", name), 2000);
+  location.hash = "#" + screen;
+  setTimeout(() => speak(T_NAV.opening[lang].replace("{screen}", name), lang), 250);
+}
+
 /** "last entry delete karo", "nahi 600 tha": read the entry out and change it only after a yes. */
 async function runCommand(result, heard, { voice, id }) {
   const lang = langCode(result.language);
   const cmd = result.command || {};
   const say = (text) => showMessage(heard, text, lang, voice);
+  if (cmd.action === "open" || cmd.action === "share_summary") return runNavigation(cmd, say, lang);
   const last = readLastSaved();
   if (!last) return say(T_CMD.none[lang]);
 
