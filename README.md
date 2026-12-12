@@ -192,7 +192,7 @@ GET    /api/settings          PUT /api/settings  site name
 
 ## Next steps
 
-- Install on the phone home screen, and save with no signal then sync later.
+- Install on the phone home screen.
 - Hindi and Telugu labels for every button, not only the spoken words.
 - Several sites under one owner, each with its own munshi.
 - Offline-first: save on the phone with no signal, sync later.
