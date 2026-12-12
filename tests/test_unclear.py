@@ -117,6 +117,20 @@ class UnclearAiTest(AiTestBase):
             {"kind": "entries", "entries": [entry(type="expense", amount=120, category="food")]})))
         self.assertEqual(self.parse("chai 120")["kind"], "entries")
 
+    def test_rules_answer_when_the_ai_gives_up(self):
+        # Hindi heard by Chrome set to English: the AI gives up, the rules know these spellings
+        for reply in ({"kind": "unclear"}, {"kind": "question", "question": {"topic": "help"}}):
+            self.use(FakeHttp(sarvam=lambda r, reply=reply: sarvam_reply(reply)))
+            result = self.parse("Rameshco Pancho Dia", "en-IN")
+            self.assertEqual(result["kind"], "entries", result)
+            self.assertEqual(result["source"], "rules")
+            self.assertEqual(result["entries"][0]["amount"], 500)
+            self.assertEqual(result["entries"][0]["person"], "Ramesh")
+
+    def test_ai_unclear_stays_unclear_when_rules_also_unclear(self):
+        self.use(FakeHttp(sarvam=lambda r: sarvam_reply({"kind": "unclear"})))
+        self.assertEqual(self.parse("mausam bahut accha hai")["kind"], "unclear")
+
 
 if __name__ == "__main__":
     unittest.main()

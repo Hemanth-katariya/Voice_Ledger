@@ -361,6 +361,13 @@ def _unless_unclear(result: dict, text: str, language, workers, vendors) -> dict
     return result
 
 
+def _gave_up(result: dict) -> bool:
+    """Did this parse find nothing to record or answer?"""
+    if result["kind"] == "unclear":
+        return True
+    return result["kind"] == "question" and (result.get("question") or {}).get("topic") == "help"
+
+
 def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict],
                 item_aliases: dict | None = None) -> dict:
     """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
@@ -381,6 +388,10 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
         try:
             result = to_result(call(prompt, text), text, language, workers, vendors, source)
             result = _unless_unclear(result, text, language, workers, vendors)
+            if _gave_up(result) and not _gave_up(rules):
+                # "Rameshco Pancho Dia" (Hindi heard by Chrome set to English): the AI gives up,
+                # the rules know these spellings
+                return {**rules, "source": "rules"}
             if problems:
                 result["ai_note"] = "; ".join(problems) + f". Used {LABELS[source]} instead."
             return result
