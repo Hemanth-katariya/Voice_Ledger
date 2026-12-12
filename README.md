@@ -53,6 +53,17 @@ Tap the mic and speak, or type them in the box under the mic.
 | Ramesh ko kitna advance diya | Ramesh's total advance so far |
 | Balaji ka kitna baaki hai | How much is owed to Balaji Traders |
 | aaj kitne log aaye | Who came today |
+| Raju ko 700 aur Suresh ko 300 advance | Two entries from one sentence, one card each (aur, and or a comma splits them) |
+| Ramesh aaj aaya / Ramesh aadha din / Lakshmi aaj nahi aayi | Marks one worker's day: full, half, or not there |
+| Ramesh ki dihadi 800 hai | Sets Ramesh's daily rate to ₹800 |
+| Ramesh ka hisaab | Days × rate, advances, wages and what is still to pay, in one answer |
+| is hafte kitna kharcha hua / kal kitna / 12 tarikh ko kitna | Spending this week (last 7 days), yesterday, or on a date |
+| cement pe kitna kharcha hua / material kitna aaya | Spending on one item or kind |
+| sabse zyada kharcha kis pe hua | The biggest spending this week |
+| kitna udhaar baaki hai | Udhaar owed to all shops |
+| last entry delete karo / nahi 600 tha | Deletes the last entry, or changes its amount. Asks first, and does nothing on "nahi" |
+| ledger kholo / settings / summary bhejo | Opens a screen, or the summary ready to share on WhatsApp |
+| hello, kya haal hai | Not an entry: the app says *"Samjha nahi"* and shows what to say |
 
 At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say the entry again, or **cancel** to drop it. You can also just tap the boxes and edit.
 
@@ -65,7 +76,14 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 - **People:** workers with total advance, wages paid and days present; shops with total bought, paid back, and udhaar (credit) still owed. Tap one to see their entries.
 - **Daily summary:** a short day summary in Hindi, English or Telugu, with **Share on WhatsApp** and Copy.
 - **Settings:** site name, speech language (Hindi, Telugu, English), read-back on/off, and which AI keys are set.
-- **Safety checks:** a warning before saving amounts over ₹50,000, or the same entry twice within a minute ("Save anyway" to confirm, by tap or by voice).
+- **Safety checks:** a warning before saving amounts over ₹50,000, or the same entry twice within a minute; an unusual price ("10 bag cement 40000" is ₹4,000 a bag when cement usually costs about ₹400); and a cash payment bigger than the cash in hand. "Save anyway" confirms, by tap or by voice, and every warning is spoken in Hindi, English or Telugu.
+- **Who came, and what is owed:** mark one worker's day by voice, set a daily rate, and the People screen shows days × rate, minus advances and wages, as the amount still to pay. A rate can also be typed on the People screen.
+- **Hands-free mode:** in Settings, "Keep listening after save". After each save the app says *"Agla?"* and listens again. Say *"bas"* or *"stop"* to end it; it also stops after one silent wait.
+- **Voice commands and navigation:** change or delete the last entry, open a screen, share the summary. Nothing is changed until the supervisor says yes or taps Yes.
+- **Audit trail:** the old version of every edited or deleted entry is kept. Edited entries show an "edited" tag, and the edit card lists the earlier versions.
+- **Learns from corrections:** if the supervisor fixes a name or an item on the card (heard "Rameez", saved "Ramesh"), the app remembers the heard spelling and gets it right next time.
+- **Export:** a button on the Ledger screen downloads what you see as a CSV that opens in Excel (Hindi and Telugu text intact, dates as DD/MM/YYYY).
+- **Demo reset:** Settings has a "Reset to demo data" button for events, off unless `DEMO_RESET=on` is set (see below).
 
 ## No-key mode and key mode
 
@@ -91,6 +109,7 @@ All are optional. With none set, the app runs in no-key mode. They are listed wi
 | `GEMINI_API_KEY` | Google AI Studio key: Gemini, used if Sarvam understanding fails | not set: rules |
 | `SITE_NAME` | Site name shown on the home screen (can also be changed in Settings) | `Demo Site` |
 | `DB_PATH` | SQLite file location (only change it when running outside Docker) | `/data/ledger.db` |
+| `DEMO_RESET` | Set to `on` to enable Settings > "Reset to demo data", which erases everything and restores the demo ledger. The site has no login, so leave it empty on any site with real records | off |
 | `SARVAM_STT_MODEL` | Sarvam speech model, in case it is renamed | `saaras:v4` |
 | `SARVAM_CHAT_MODEL` | Sarvam chat model | `sarvam-105b` |
 | `GEMINI_MODEL` | Gemini model | `gemini-3.5-flash-lite` |
@@ -128,14 +147,17 @@ app/
   summary.py   WhatsApp summary
   db.py        schema, settings, seed data
 static/        index.html, style.css, app.js
-tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages
+tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages,
+               and the off-script sentence bank (offscript_sentences.py, score_offscript.py)
 ```
 
-Run the tests (130 of them) inside the container:
+Run the tests (262 of them) inside the container:
 
 ```bash
 docker compose run --rm app python -m unittest discover -s tests
 ```
+
+Score the rule parser (no AI) on the bank of unscripted sentences: `python tests/score_offscript.py` (add `-v` to list any failures).
 
 ## API
 
@@ -149,7 +171,12 @@ PUT    /api/entries/{id}      edit          DELETE /api/entries/{id}
 PUT    /api/attendance/{id}   edit          DELETE /api/attendance/{id}
 GET    /api/today             ?date= tiles and today's entries
 POST   /api/ask               {text, language} or a parsed question -> {answer_text, data}
-GET    /api/workers           total advances and days present
+GET    /api/entries/{id}/history      earlier versions of an entry (also /api/attendance/{id}/history)
+GET    /api/export.csv        ?date=&from=&to=&type=&q=  the ledger as a CSV for Excel
+POST   /api/worker-attendance {people: [{name, present: 1 | 0.5 | 0}]}  who came   GET ?date=
+POST   /api/workers/rate      {name, rate}   PUT /api/workers/{id}/rate   daily rate
+POST   /api/demo/reset        {confirm: true}  demo only, needs DEMO_RESET=on
+GET    /api/workers           advances, wages, days present, daily rate, days worked, amount due
 GET    /api/vendors           total bought and amount owed
 GET    /api/summary           ?date=&lang= plain-text summary for WhatsApp
 GET    /api/settings          PUT /api/settings  site name
@@ -158,13 +185,15 @@ GET    /api/settings          PUT /api/settings  site name
 ## Known limits
 
 - Without a key, voice needs Chrome. Other browsers can type.
-- Attendance is counted per trade ("5 mason"), not per person, so a worker's "days present" means the days their trade was on site.
+- Attendance by name ("Ramesh aaj aaya") works for workers already saved. A new name is not made up from a sentence about attendance: add the worker with an advance or wages first. "5 mason aaye" still counts by trade.
+- "This week" means the last 7 days.
 - Telugu without a key is best effort (basic words and numbers).
 - One site per install.
 
 ## Next steps
 
-- Per-worker attendance, daily wage rates, and what each worker is owed after advances and wages.
+- Install on the phone home screen, and save with no signal then sync later.
+- Hindi and Telugu labels for every button, not only the spoken words.
 - Several sites under one owner, each with its own munshi.
 - Offline-first: save on the phone with no signal, sync later.
 - Photo of the bill attached to a material entry.
