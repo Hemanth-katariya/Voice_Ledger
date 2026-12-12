@@ -382,7 +382,23 @@ for _text, _screen in [
 for _text in ["summary bhejo", "WhatsApp pe bhejo", "send summary", "send summary on whatsapp",
               "whatsapp par summary bhejo", "share summary", "समरी भेजो", "व्हाट्सएप पर भेजो", "సమ్మరీ పంపండి"]:
     add(C, _text, kind="command", command={"action": "share_summary"})
-add(C, "Ramesh ka hisaab dikhao", kind="unclear")
+ask(C, "Ramesh ka hisaab dikhao", "worker_account", name="Ramesh")
 add(C, "hisaab", kind="unclear")
 one(C, "aaj 5 log aaye", "attendance", None)
 ask(C, "aaj kitna kharcha hua", "spend_today")
+
+# ---------------------------------------------------------------- more questions
+C = "more_questions"
+ask(C, "is hafte kitna kharcha hua", "spend_today", day="week")
+ask(C, "this week how much did we spend", "spend_today", day="week")
+ask(C, "kal kitna", "spend_today", day="yesterday")
+ask(C, "12 tarikh ko kitna", "spend_today", day="date", date_day=12)
+ask(C, "cement pe kitna kharcha hua", "spend_item", item="cement")
+ask(C, "ret pe kitna kharcha hua", "spend_item", item="sand")
+ask(C, "material kitna aaya", "spend_item", type="material")
+ask(C, "Ramesh ka hisaab", "worker_account", name="Ramesh")
+ask(C, "रमेश का हिसाब", "worker_account", name="Ramesh")
+ask(C, "Suresh ko kitna dena hai", "worker_account", name="Suresh")
+ask(C, "sabse zyada kharcha kis pe hua", "top_spend")
+ask(C, "what did we spend the most on", "top_spend")
+ask(C, "kitna udhaar baaki hai", "vendor_due")

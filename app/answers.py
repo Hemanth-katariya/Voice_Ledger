@@ -33,9 +33,22 @@ def inr(n) -> str:
 
 
 DAY = {
-    "hi": {"today": "Aaj", "yesterday": "Kal"},
-    "en": {"today": "today", "yesterday": "yesterday"},
-    "te": {"today": "ఈరోజు", "yesterday": "నిన్న"},
+    "hi": {"today": "Aaj", "yesterday": "Kal", "week": "Is hafte"},
+    "en": {"today": "today", "yesterday": "yesterday", "week": "this week"},
+    "te": {"today": "ఈరోజు", "yesterday": "నిన్న", "week": "ఈ వారం"},
+}
+DATE_FORMAT = {"hi": "{d} {m} ko", "en": "on {d} {m}", "te": "{d} {m} న"}
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+ALL_TIME = {"hi": "ab tak", "en": "so far", "te": "ఇప్పటివరకు"}
+
+# What a spending question was about, in words to read aloud
+WHAT = {
+    "hi": {"advance": "advance", "wage": "mazdoori", "material": "material", "transport": "transport",
+           "food": "khana-chai", "tools": "tools", "other": "baaki kharcha"},
+    "en": {"advance": "advances", "wage": "wages", "material": "material", "transport": "transport",
+           "food": "food and tea", "tools": "tools", "other": "other expenses"},
+    "te": {"advance": "అడ్వాన్స్", "wage": "కూలి", "material": "మెటీరియల్", "transport": "రవాణా",
+           "food": "భోజనం, టీ", "tools": "పనిముట్లు", "other": "ఇతర ఖర్చులు"},
 }
 
 T = {
@@ -137,6 +150,31 @@ T = {
         "en": "No attendance recorded {day}.",
         "te": "{Day} హాజరు ఇంకా నమోదు కాలేదు.",
     },
+    "item": {
+        "hi": "{what} pe {when} kul {n} rupaye kharch hue, {k} baar.",
+        "en": "{what}: {n} rupees spent {when}, {k} times.",
+        "te": "{what} పై {when} మొత్తం {n} రూపాయలు ఖర్చు అయింది, {k} సార్లు.",
+    },
+    "item_none": {
+        "hi": "{what} pe {when} koi kharcha nahi likha gaya.",
+        "en": "Nothing spent on {what} {when}.",
+        "te": "{what} పై {when} ఖర్చు ఏమీ నమోదు కాలేదు.",
+    },
+    "top": {
+        "hi": "{Day} sabse zyada kharcha {what} pe hua: {n} rupaye.",
+        "en": "The biggest spending {day} was {what}: {n} rupees.",
+        "te": "{Day} అత్యధికంగా {what} పై {n} రూపాయలు ఖర్చు అయింది.",
+    },
+    "account": {
+        "hi": "{name}: advance {adv} rupaye, mazdoori {wages} rupaye, {days} din hazir.",
+        "en": "{name}: advance {adv} rupees, wages {wages} rupees, present {days} days.",
+        "te": "{name}: అడ్వాన్స్ {adv} రూపాయలు, కూలి {wages} రూపాయలు, {days} రోజులు హాజరు.",
+    },
+    "bad_date": {
+        "hi": "Woh tarikh samajh nahi aayi.",
+        "en": "I could not work out that date.",
+        "te": "ఆ తేదీ అర్థం కాలేదు.",
+    },
     "help": {
         "hi": "Aap pooch sakte hain: aaj kitna kharcha hua, cash kitna bacha hai, "
               "Ramesh ko kitna advance diya, Balaji ka kitna baaki hai, aaj kitne log aaye.",
@@ -165,6 +203,40 @@ def _people(conn: sqlite3.Connection, table: str) -> list[dict]:
     return [dict(r) for r in conn.execute(f"SELECT id, name, aliases FROM {table}")]
 
 
+def _period(question: dict, lang: str, today: str, text: str):
+    """Which days a question is about: (name, first day, last day, words), as ISO dates.
+    name is today, yesterday, week, date, all (nothing said) or bad_date."""
+    t = datetime.date.fromisoformat(today)
+    key = question.get("day")
+    if not key and mentions_yesterday(text):
+        key = "yesterday"
+    if key == "yesterday":
+        d = t - datetime.timedelta(days=1)
+        return "yesterday", d.isoformat(), d.isoformat(), _day_words(lang, "yesterday")
+    if key == "week":
+        return "week", (t - datetime.timedelta(days=6)).isoformat(), today, _day_words(lang, "week")
+    if key == "date":
+        d = _day_of_month(t, question.get("date_day"))
+        if not d:
+            return "bad_date", None, None, {}
+        label = DATE_FORMAT[lang].format(d=d.day, m=MONTHS[d.month - 1])
+        return "date", d.isoformat(), d.isoformat(), {"Day": label[:1].upper() + label[1:], "day": label}
+    which = "today" if key == "today" else "all"
+    return which, today, today, _day_words(lang, "today")
+
+
+def _day_of_month(today: datetime.date, day) -> datetime.date | None:
+    """"12 tarikh": the 12th of this month, or of last month if that is still ahead."""
+    try:
+        day = int(day)
+        if day <= today.day:
+            return datetime.date(today.year, today.month, day)
+        first = today.replace(day=1) - datetime.timedelta(days=1)
+        return datetime.date(first.year, first.month, day)
+    except (TypeError, ValueError):
+        return None
+
+
 def _find(name, records):
     return match_name(name, records) if name else None
 
@@ -174,22 +246,56 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
     lang = lang if lang in LANGS else "hi"
     topic = question.get("topic") or "help"
     name = question.get("name")
-    which = "yesterday" if question.get("day") == "yesterday" or mentions_yesterday(text) else "today"
-    day = today if which == "today" else (
-        datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
-    dw = _day_words(lang, which)
+    which, start, end, dw = _period(question, lang, today, text)
+    if which == "bad_date":
+        return _out(topic, _say("bad_date", lang))
+    # Attendance and the one-day totals look at a single day; a week means today for those.
+    day = end if which != "week" else today
+
+    if topic == "spend_item":
+        what_key = question.get("item") or question.get("type") or question.get("category") or "other"
+        what = WHAT[lang].get(what_key, what_key)
+        span = (None, None) if which == "all" else (start, end)
+        res = reports.spend_on(conn, *span, item=question.get("item"), kind=question.get("type"),
+                               category=question.get("category"))
+        when = ALL_TIME[lang] if which == "all" else dw["day"]
+        if not res["total"]:
+            return _out(topic, _say("item_none", lang, what=what, when=when), what=what_key, total=0)
+        return _out(topic, _say("item", lang, what=what, when=when, n=inr(res["total"]), k=res["times"]),
+                    what=what_key, total=res["total"], times=res["times"])
+
+    if topic == "top_spend":
+        if which == "all":                      # no period said: this week
+            which, start, end, dw = _period({"day": "week"}, lang, today, "")
+        ranking = reports.spend_ranking(conn, start, end)
+        if not ranking:
+            return _out(topic, _say("spend_none", lang, **dw), ranking=[])
+        top = ranking[0]
+        what = WHAT[lang].get(top["what"], top["what"])
+        return _out(topic, _say("top", lang, what=what, n=inr(top["total"]), **dw),
+                    what=top["what"], total=top["total"], ranking=ranking[:5])
+
+    if topic == "worker_account":
+        match = _find(name, _people(conn, "workers"))
+        if not match:
+            return _out(topic, _say("no_worker", lang, name=name or ""), name=name, found=False)
+        row = next(r for r in reports.worker_advances(conn, today) if r["id"] == match["id"])
+        return _out(topic, _say("account", lang, name=row["name"], adv=inr(row["total"]),
+                                wages=inr(row["wages"]), days=row["days_present"]),
+                    name=row["name"], found=True, advance=row["total"], wages=row["wages"],
+                    days_present=row["days_present"])
 
     if topic == "spend_today":
-        parts = reports.spend_by_type(conn, day)
+        parts = reports.spend_by_type(conn, start, end)
         total = sum(parts.values())
         if not total:
-            return _out(topic, _say("spend_none", lang, **dw), date=day, total=0, by_type=parts)
+            return _out(topic, _say("spend_none", lang, **dw), date=end, start=start, total=0, by_type=parts)
         pieces = [T["spend_parts"][lang][k].format(n=inr(parts[k]))
                   for k in ("material", "wage", "advance", "expense") if parts[k]]
         text_out = _say("spend", lang, total=inr(total), **dw)
         if len(pieces) > 1:
             text_out += " " + _cap(", ".join(pieces)) + "."
-        return _out(topic, text_out, date=day, total=total, by_type=parts)
+        return _out(topic, text_out, date=end, start=start, total=total, by_type=parts)
 
     if topic == "cash_in_hand":
         n = reports.cash_in_hand(conn, today)

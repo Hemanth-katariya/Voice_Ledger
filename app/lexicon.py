@@ -302,6 +302,22 @@ EDIT_CUE_WORDS = ["tha", "thi", "the", "karo", "kar", "kardo", "badlo", "badal",
                   "था", "थी", "थे", "करो", "कर", "बदलो", "बदल", "चाहिए",
                   "చేయి", "మార్చు", "ఉండాలి", "అని"]
 
+# ---------------------------------------------------------------- more questions
+# "is hafte kitna kharcha hua", "12 tarikh ko kitna", "cement pe kitna kharcha hua",
+# "Ramesh ka hisaab", "sabse zyada kharcha kis pe hua"
+
+TODAY_WORDS = ["aaj", "aj", "today", "आज", "ఈరోజు", "నేడు", "ivala", "eeroju"]
+WEEK_WORDS = ["hafte", "haftey", "week", "weeks", "saptah", "हफ्ते", "हफ़्ते", "सप्ताह", "వారం", "వారంలో"]
+DATE_WORDS = ["tarikh", "tareekh", "taareekh", "tarik", "date", "तारीख", "तारीख़", "తేదీ", "తారీఖు"]
+MOST_WORDS = ["zyada", "jyada", "zyaada", "jyaada", "most", "biggest", "highest", "largest", "maximum",
+              "ज्यादा", "ज़्यादा", "अधिक", "ఎక్కువ", "అత్యధిక"]
+HISAAB_WORDS = ["hisaab", "hisab", "khata", "khaata", "account", "statement",
+                "हिसाब", "खाता", "ఖాతా", "లెక్క", "లెక్కలు"]
+# A kind of money, asked about as a whole: "material kitna aaya"
+QUESTION_TYPE_WORDS = {
+    "material": ["material", "maal", "samaan", "saman", "सामान", "माल", "मटेरियल", "మెటీరియల్", "సరుకు"],
+}
+
 # ---------------------------------------------------------------- voice navigation
 # "ledger kholo", "settings", "summary bhejo", "WhatsApp pe bhejo"
 
@@ -445,6 +461,12 @@ EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 SPLIT = _set(SPLIT_WORDS)
+WEEK = _set(WEEK_WORDS)
+TODAY = _set(TODAY_WORDS)
+DATE_WORD = _set(DATE_WORDS)
+MOST = _set(MOST_WORDS)
+HISAAB = _set(HISAAB_WORDS)
+QUESTION_TYPE_OF = _rev(QUESTION_TYPE_WORDS)
 OPEN = _set(OPEN_WORDS)
 SCREEN_OF = _rev(SCREEN_WORDS)
 SOFT_SCREEN_OF = _rev(SOFT_SCREEN_WORDS)
@@ -477,4 +499,5 @@ ALL_KEYWORDS = (
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
     | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
     | frozenset(SCREEN_OF) | frozenset(SOFT_SCREEN_OF) | SHARE | WHATSAPP
+    | WEEK | DATE_WORD | MOST | HISAAB | frozenset(QUESTION_TYPE_OF)
 )

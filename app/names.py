@@ -109,6 +109,18 @@ def _aliases(record: dict) -> list[str]:
     return [a for a in raw if isinstance(a, str) and a.strip()]
 
 
+def exact_match(name: str | None, records: list[dict]) -> dict | None:
+    """The record whose name or alias is exactly this name (ignoring case and honorifics)."""
+    spoken = clean_name(name).casefold()
+    if not spoken:
+        return None
+    for record in records or []:
+        for candidate in [record.get("name", ""), *_aliases(record)]:
+            if clean_name(candidate).casefold() == spoken:
+                return record
+    return None
+
+
 def match_name(name: str | None, records: list[dict]) -> dict | None:
     """Return the worker/vendor record this spoken name refers to, or None.
 

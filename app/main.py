@@ -153,6 +153,10 @@ class QuestionIn(BaseModel):
     topic: str | None = None
     name: str | None = None
     day: str | None = None
+    date_day: int | None = None
+    item: str | None = None
+    type: str | None = None
+    category: str | None = None
 
 
 class AskIn(BaseModel):

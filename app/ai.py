@@ -19,7 +19,9 @@ from . import config
 from . import lexicon as L
 from .entries import CATEGORIES, MAX_AMOUNT, PAYMENTS, PERSON_TYPES, TYPES, missing_fields
 from .names import clean_name, match_name
-from .parser import detect_language, find_numbers, parse, party_kind, purpose_said, tokenize
+from .parser import (
+    EXTRA_QUESTION_TOPICS, detect_language, find_numbers, parse, party_kind, purpose_said, tokenize,
+)
 
 log = logging.getLogger("voice_ledger.ai")
 
@@ -365,6 +367,10 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
     rules = parse(text, language, workers=workers, vendors=vendors)
     if rules["kind"] == "command":
         return rules          # "last entry delete karo": the rules know these, no need to ask an AI
+    q = rules.get("question") or {}
+    if rules["kind"] == "question" and (q.get("topic") in EXTRA_QUESTION_TOPICS
+                                        or q.get("day") in ("week", "date", "today")):
+        return rules          # "is hafte kitna", "Ramesh ka hisaab": the AI prompt does not know these
     for source, key_name, call in PROVIDERS:
         if not getattr(config, key_name):
             continue

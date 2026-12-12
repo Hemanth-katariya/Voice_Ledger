@@ -10,16 +10,59 @@ import sqlite3
 SPENDING_TYPES = ("advance", "wage", "material", "expense")
 
 
-def spend_by_type(conn: sqlite3.Connection, day: str) -> dict:
+def spend_by_type(conn: sqlite3.Connection, day: str, end: str | None = None) -> dict:
+    """Spending per type for one day, or for the days from `day` to `end`."""
     totals = {t: 0 for t in SPENDING_TYPES}
     marks = ", ".join("?" for _ in SPENDING_TYPES)
     for r in conn.execute(
         f"SELECT type, SUM(amount) AS total FROM entries "
-        f"WHERE date = ? AND type IN ({marks}) GROUP BY type",
-        (day, *SPENDING_TYPES),
+        f"WHERE date >= ? AND date <= ? AND type IN ({marks}) GROUP BY type",
+        (day, end or day, *SPENDING_TYPES),
     ):
         totals[r["type"]] = r["total"]
     return totals
+
+
+def spend_on(conn: sqlite3.Connection, start: str | None, end: str | None, *, item: str | None = None,
+             kind: str | None = None, category: str | None = None) -> dict:
+    """Total spent (and how many entries) on one item, kind of entry or category."""
+    where = [f"type IN ({', '.join('?' for _ in SPENDING_TYPES)})"]
+    args: list = list(SPENDING_TYPES)
+    if start:
+        where.append("date >= ?")
+        args.append(start)
+    if end:
+        where.append("date <= ?")
+        args.append(end)
+    if item:
+        where.append("LOWER(COALESCE(item, '')) LIKE ?")
+        args.append(f"%{item.lower()}%")
+    if kind:
+        where.append("type = ?")
+        args.append(kind)
+    if category:
+        where.append("category = ?")
+        args.append(category)
+    row = conn.execute(f"SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS times "
+                       f"FROM entries WHERE {' AND '.join(where)}", args).fetchone()
+    return {"total": row["total"], "times": row["times"]}
+
+
+def spend_ranking(conn: sqlite3.Connection, start: str, end: str) -> list[dict]:
+    """What the money went on, biggest first: each item (cement, chai), or advances / wages."""
+    marks = ", ".join("?" for _ in SPENDING_TYPES)
+    totals: dict[str, int] = {}
+    for r in conn.execute(
+        f"SELECT type, item, category, SUM(amount) AS total FROM entries "
+        f"WHERE date >= ? AND date <= ? AND type IN ({marks}) GROUP BY type, item, category",
+        (start, end, *SPENDING_TYPES),
+    ):
+        if r["type"] in ("advance", "wage"):
+            label = r["type"]
+        else:
+            label = (r["item"] or r["category"] or "other").lower()
+        totals[label] = totals.get(label, 0) + r["total"]
+    return [{"what": k, "total": v} for k, v in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
 def cash_in_hand(conn: sqlite3.Connection, day: str) -> int:

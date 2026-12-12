@@ -34,7 +34,8 @@ class NavigationTest(unittest.TestCase):
         self.assertEqual(parse("aaj 5 log aaye")["entries"][0]["type"], "attendance")
         self.assertEqual(parse("aaj kitna kharcha hua")["kind"], "question")
         self.assertEqual(parse("chai 120")["kind"], "entries")
-        self.assertNotEqual(parse("Ramesh ka hisaab dikhao")["kind"], "command")   # about a person
+        self.assertEqual(parse("Ramesh ka hisaab dikhao", workers=[{"id": 1, "name": "Ramesh", "aliases": "[]"}])["kind"],
+                         "question")                                             # about a person
         self.assertEqual(parse("hisaab")["kind"], "unclear")                       # ambiguous alone
         self.assertEqual(parse("share")["kind"], "unclear")
 

@@ -9,12 +9,14 @@ import re
 from dataclasses import dataclass
 
 from . import lexicon as L
-from .names import clean_name, match_name
+from .names import clean_name, exact_match, match_name
 
 MAX_AMOUNT = 10_000_000   # 1 crore, the same limit entries.py enforces
 
 ENTRY_TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
 QUESTION_TOPICS = ("spend_today", "cash_in_hand", "worker_advance", "vendor_due", "attendance_today")
+# Asked by voice with rules only; the AI prompt does not know them
+EXTRA_QUESTION_TOPICS = ("spend_item", "top_spend", "worker_account")
 
 _DIGIT_MAP = {ord(c): str(i) for i, c in enumerate("०१२३४५६७८९")}
 _DIGIT_MAP.update({ord(c): str(i) for i, c in enumerate("౦౧౨౩౪౫౬౭౮౯")})
@@ -406,6 +408,8 @@ def _parse_command(tokens: list[Token], amounts, counts, person: str | None) -> 
 def _is_question(text: str, tokens: list[Token], has_amount: bool) -> bool:
     if any(t.key in L.QUESTION for t in tokens):
         return True
+    if _any(tokens, L.MOST) and _any(tokens, L.TOPIC_SPEND):
+        return True                              # "sabse zyada kharcha kis pe hua"
     weak = "?" in text or any(t.key in L.QUESTION_WEAK for t in tokens)
     return weak and not has_amount
 
@@ -423,8 +427,59 @@ def _known_name_in(tokens: list[Token], records) -> str | None:
     return None
 
 
+def _date_day(tokens: list[Token]) -> int | None:
+    """"12 tarikh ko kitna": the day of the month asked about."""
+    for i, t in enumerate(tokens[:-1]):
+        if _NUMBER_RE.match(t.key) and tokens[i + 1].key in L.DATE_WORD:
+            day = int(float(t.key))
+            return day if 1 <= day <= 31 else None
+    return None
+
+
+def _spend_target(tokens: list[Token]) -> dict:
+    """What a spending question is about: an item (cement), a kind (material) or a category."""
+    item = _first(tokens, L.ITEM_OF)
+    if item:
+        return {"item": item}
+    kind = _first(tokens, L.QUESTION_TYPE_OF)
+    if kind:
+        return {"type": kind}
+    if _any(tokens, L.HIRE) or _first(tokens, L.VEHICLE_OF):
+        return {"category": "transport"}
+    found = _first(tokens, L.EXPENSE_OF)
+    if found and found != ("other", None):
+        category, item = found
+        return {"item": item} if item and category == "other" else {"category": category}
+    return {}
+
+
 def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     name = None
+    question = _parse_question_topic(tokens, workers, vendors)
+    if _any(tokens, L.YESTERDAY):
+        question["day"] = "yesterday"
+    elif _any(tokens, L.WEEK):
+        question["day"] = "week"
+    else:
+        day = _date_day(tokens)
+        if day:
+            question["day"] = "date"
+            question["date_day"] = day
+    if (question["topic"] in ("spend_item", "top_spend") and not question.get("day")
+            and _any(tokens, L.TODAY)):
+        question["day"] = "today"                # "aaj cement pe kitna": today, not all time
+    if question["topic"] == "help" and question.get("day"):
+        question["topic"] = "spend_today"        # "kal kitna", "12 tarikh ko kitna"
+    return question
+
+
+def _parse_question_topic(tokens: list[Token], workers, vendors) -> dict:
+    name = None
+    if _any(tokens, L.MOST) and _any(tokens, L.TOPIC_SPEND):
+        return {"topic": "top_spend", "name": None}
+    known_worker = _known_name_in(tokens, workers)
+    if _any(tokens, L.HISAAB) and known_worker:
+        return {"topic": "worker_account", "name": known_worker}
     if _any(tokens, L.ADVANCE) or (_any(tokens, L.WAGE) and not _any(tokens, L.TOPIC_SPEND)):
         topic = "worker_advance"               # the answer covers advances and wages
         name = _name_near(tokens, L.KO | L.KA, L.EN_PERSON)
@@ -433,8 +488,15 @@ def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     elif _any(tokens, L.TOPIC_DUE):
         topic = "vendor_due"
         name = _name_near(tokens, L.KO | L.KA | L.SE, L.EN_PERSON | L.EN_VENDOR)
+        worker = None if exact_match(name, vendors) else match_name(name, workers or [])
+        if worker:                                 # a saved worker wins over a similar shop name
+            return {"topic": "worker_account", "name": worker["name"]}   # "Ramesh ko kitna dena hai"
         match = match_name(name, vendors or [])
         name = match["name"] if match else (name or _known_name_in(tokens, vendors))
+        if known_worker and not name:
+            return {"topic": "worker_account", "name": known_worker}
+    elif _spend_target(tokens) and not _any(tokens, L.TOPIC_CASH):
+        return {"topic": "spend_item", "name": None, **_spend_target(tokens)}
     elif _any(tokens, L.TOPIC_ATTENDANCE):
         topic = "attendance_today"
     elif _any(tokens, L.TOPIC_SPEND):
@@ -443,10 +505,7 @@ def _parse_question(tokens: list[Token], workers, vendors) -> dict:
         topic = "cash_in_hand"
     else:
         topic = "help"                           # "kya haal hai": say what can be asked
-    question = {"topic": topic, "name": name}
-    if _any(tokens, L.YESTERDAY):
-        question["day"] = "yesterday"
-    return question
+    return {"topic": topic, "name": name}
 
 
 # ---------------------------------------------------------------- entries
@@ -616,7 +675,8 @@ def _parse_one(text: str, language: str | None = None,
     spans = find_numbers(tokens, lang)
     amounts, quantities, counts = _classify_spans(tokens, spans)
 
-    if _is_question(text, tokens, bool(amounts)):
+    if _is_question(text, tokens, bool(amounts)) or (
+            not amounts and _any(tokens, L.HISAAB) and _known_name_in(tokens, workers)):
         return _result("question", lang, question=_parse_question(tokens, workers, vendors))
 
     # Attendance: "aaj 5 mason aur 8 helper aaye"
