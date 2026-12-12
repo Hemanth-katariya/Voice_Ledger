@@ -305,7 +305,8 @@ def to_result(data: dict, text: str, language: str | None, workers, vendors, sou
     tokens = tokenize(text)
     lang = data.get("language") if data.get("language") in LANGS else detect_language(text, tokens, language)
     said_numbers = bool(find_numbers(tokens, lang))
-    base = {"kind": "entries", "language": lang, "entries": [], "question": None, "source": source}
+    base = {"kind": "entries", "language": lang, "entries": [], "question": None, "command": None,
+            "source": source}
 
     if data.get("kind") == "question":
         q = data.get("question") if isinstance(data.get("question"), dict) else {}
@@ -361,6 +362,9 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
     """Sarvam -> Gemini -> rules. Adds 'ai_note' when an AI was tried and failed."""
     problems: list[str] = []
     prompt = None
+    rules = parse(text, language, workers=workers, vendors=vendors)
+    if rules["kind"] == "command":
+        return rules          # "last entry delete karo": the rules know these, no need to ask an AI
     for source, key_name, call in PROVIDERS:
         if not getattr(config, key_name):
             continue
@@ -378,7 +382,7 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
             log.exception("%s parse crashed", source)
             problems.append(f"{LABELS[source]} failed")
 
-    result = parse(text, language, workers=workers, vendors=vendors)
+    result = rules
     if problems:
         result["ai_note"] = "; ".join(problems) + ". Used basic rules."
     return result

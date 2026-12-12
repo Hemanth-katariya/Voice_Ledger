@@ -282,6 +282,26 @@ YESTERDAY_WORDS = ["kal", "kel", "yesterday", "कल", "నిన్న", "ninn
 SPLIT_WORDS = ["aur", "और", "and", "tatha", "तथा", "phir", "fir", "फिर", "then", "plus",
                "మరియు", "ఇంకా", "తర్వాత"]
 
+# ---------------------------------------------------------------- commands on the last entry
+
+DELETE_WORDS = ["delete", "del", "remove", "removed", "hatao", "hata", "hatana", "hatado", "hatadi", "hatade",
+                "mitao", "mita", "mitado", "mitana",
+                "डिलीट", "हटाओ", "हटा", "हटाना", "मिटाओ", "मिटा", "मिटाना",
+                "తొలగించు", "తొలగించండి", "డిలీట్", "తీసేయి", "తీసెయ్యి", "తీసివేయి"]
+UNDO_WORDS = ["undo", "अनडू", "అన్డు"]
+WRONG_WORDS = ["galat", "wrong", "incorrect", "गलत", "తప్పు"]
+LAST_WORDS = ["last", "latest", "previous", "prev", "pichhli", "pichli", "pichla", "pichhla", "pichhle",
+              "aakhri", "akhri", "aakhiri", "akhiri", "recent",
+              "पिछली", "पिछला", "पिछले", "आखिरी", "आख़िरी", "अंतिम", "చివరి", "ఆఖరి", "మునుపటి", "గత"]
+ENTRY_WORDS = ["entry", "entri", "entries", "एंट्री", "एन्ट्री", "ఎంట్రీ"]
+AMOUNT_WORDS = ["amount", "rakam", "raashi", "rashi", "रकम", "राशि", "अमाउंट", "అమౌంట్", "మొత్తం"]
+NO_WORDS_CMD = ["nahi", "nahin", "nai", "no", "nope", "नहीं", "नही", "కాదు", "లేదు"]
+# "600 tha", "600 karo", "change it to 600": said about an amount that was wrong
+EDIT_CUE_WORDS = ["tha", "thi", "the", "karo", "kar", "kardo", "badlo", "badal", "badlo", "change", "changed",
+                  "make", "should", "chahiye", "correct", "set", "actually", "sorry",
+                  "था", "थी", "थे", "करो", "कर", "बदलो", "बदल", "चाहिए",
+                  "చేయి", "మార్చు", "ఉండాలి", "అని"]
+
 # ---------------------------------------------------------------- names
 
 PARTICLE_KO = ["ko", "को", "కి", "కు"]          # name before it is the person
@@ -322,7 +342,8 @@ ENGLISH_HINT_WORDS = ["how", "much", "many", "what", "is", "are", "was", "the", 
                       "paid", "bought", "spent", "spend", "owe", "came", "for", "to", "from", "of"]
 HINDI_ROMAN_HINTS = ["ko", "se", "diya", "diye", "mein", "ka", "ki", "ke", "hai", "aaj",
                      "kitna", "kitne", "mila", "mile", "aur", "hua", "aaye", "rupaye",
-                     "udhaar", "baaki", "bhada", "wala", "kharcha", "paise"]
+                     "udhaar", "baaki", "bhada", "wala", "kharcha", "paise",
+                     "nahi", "tha", "thi", "karo", "hatao", "pichhli", "pichli", "galat", "aakhri"]
 
 
 # ---------------------------------------------------------------- lookups
@@ -395,6 +416,14 @@ EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 SPLIT = _set(SPLIT_WORDS)
+DELETE = _set(DELETE_WORDS)
+UNDO = _set(UNDO_WORDS)
+WRONG = _set(WRONG_WORDS)
+LAST = _set(LAST_WORDS)
+ENTRY_WORD = _set(ENTRY_WORDS)
+AMOUNT_WORD = _set(AMOUNT_WORDS)
+NO_CMD = _set(NO_WORDS_CMD)
+EDIT_CUE = _set(EDIT_CUE_WORDS)
 STOP = _set(STOPWORDS)
 HINDI_HINTS = _set(HINDI_ROMAN_HINTS)
 ENGLISH_HINTS = _set(ENGLISH_HINT_WORDS)
@@ -411,4 +440,5 @@ ALL_KEYWORDS = (
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
+    | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
 )

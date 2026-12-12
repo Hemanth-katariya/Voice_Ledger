@@ -343,3 +343,28 @@ one(C, "aaj 5 mason aur 8 helper aaye", "attendance", None)
 one(C, "Ramesh ko 1,200 advance", "advance", 1200, person="Ramesh")
 one(C, "5 bag cement aur 3 bag ret 4000 Balaji Traders se", "material", 4000)
 one(C, "Ramesh ko advance 500, haan advance", "advance", 500, person="Ramesh")
+
+# ---------------------------------------------------------------- commands on the last entry
+C = "last_entry_commands"
+for _text in [
+    "last entry delete karo", "pichhli entry hatao", "galat entry", "undo", "delete last",
+    "delete the last entry", "remove last entry", "last wali entry hata do", "aakhri entry mita do",
+    "पिछली एंट्री हटाओ", "आखिरी एंट्री डिलीट करो", "wrong entry", "undo karo",
+    "చివరి ఎంట్రీ తొలగించు", "last entry hatao",
+]:
+    add(C, _text, kind="command", command={"action": "delete_last"})
+for _text, _amount in [
+    ("nahi 600 tha", 600), ("amount 600 karo", 600), ("last entry 600 karo", 600),
+    ("nahi nahi 1500 tha", 1500), ("no it was 600", 600), ("change it to 750", 750),
+    ("make it 800", 800), ("pichhli entry 400 karo", 400), ("rakam 900 karo", 900),
+    ("नहीं 600 था", 600), ("अमाउंट 700 करो", 700), ("पिछली एंट्री 500 करो", 500),
+    ("galat tha, 650 hona chahiye", 650), ("nahi paanch sau tha", 500), ("last entry change to 1200", 1200),
+    ("కాదు 600 అని", 600),
+]:
+    add(C, _text, kind="command", command={"action": "edit_last_amount", "amount": _amount})
+# these are entries or unclear, never a command
+one(C, "Ramesh ko 500 advance diya tha", "advance", 500, person="Ramesh")
+one(C, "chai 120 karo", "expense", 120, category="food")
+add(C, "hatao", kind="unclear")
+add(C, "600", kind="unclear")
+add(C, "delete", kind="unclear")

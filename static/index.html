@@ -53,6 +53,14 @@
           <button type="button" id="answer-close" class="btn btn-light">Close</button>
         </div>
       </div>
+      <div id="last-cmd" class="answer" role="region" aria-label="Change the last entry" aria-live="polite" hidden>
+        <p class="answer-q"><span class="answer-label">You said</span> <span id="last-cmd-heard"></span></p>
+        <p id="last-cmd-text" class="answer-text"></p>
+        <div class="answer-actions">
+          <button type="button" id="last-cmd-yes" class="btn btn-danger"></button>
+          <button type="button" id="last-cmd-no" class="btn btn-light"></button>
+        </div>
+      </div>
       <p id="no-voice" class="banner banner-info" hidden>Voice works in Chrome. You can type instead.</p>
 
       <form id="type-form" class="type-form" autocomplete="off">

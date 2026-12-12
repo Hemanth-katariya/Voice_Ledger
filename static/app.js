@@ -58,6 +58,29 @@ const UNCLEAR = {
 const SAID_LABEL = { hi: "Aapne kaha", en: "You said", te: "మీరు చెప్పారు" };
 const ASKED_LABEL = "You asked";
 
+// Spoken and shown when the munshi changes or deletes the entry saved a moment ago.
+const T_CMD = {
+  none: { hi: "Abhi koi entry nahi mili. Pehle ek entry save kijiye.",
+    en: "I found no entry saved in this session. Save one first.",
+    te: "ఈ సెషన్‌లో సేవ్ చేసిన ఎంట్రీ లేదు. ముందు ఒకటి సేవ్ చేయండి." },
+  gone: { hi: "Woh entry ab nahi mili. Shayad pehle hi hat chuki hai.",
+    en: "That entry is already gone.", te: "ఆ ఎంట్రీ ఇప్పటికే లేదు." },
+  noAmount: { hi: "Is entry mein amount nahi hota.", en: "This entry has no amount to change.",
+    te: "ఈ ఎంట్రీలో మార్చడానికి అమౌంట్ లేదు." },
+  same: { hi: "Amount pehle se {new} rupaye hai.", en: "The amount is already {new} rupees.",
+    te: "అమౌంట్ ఇప్పటికే {new} రూపాయలు." },
+  deleteQ: { hi: "Yeh entry delete karoon?", en: "Delete this entry?", te: "ఈ ఎంట్రీని తొలగించనా?" },
+  editQ: { hi: "Amount {old} se {new} rupaye karoon?", en: "Change the amount from {old} to {new} rupees?",
+    te: "అమౌంట్ {old} నుండి {new} రూపాయలకు మార్చనా?" },
+  deleted: { hi: "Entry delete ho gayi.", en: "Entry deleted.", te: "ఎంట్రీ తొలగించబడింది." },
+  changed: { hi: "Amount badal diya.", en: "Amount changed.", te: "అమౌంట్ మార్చబడింది." },
+  nothing: { hi: "Theek hai, kuch nahi badla.", en: "Okay, nothing was changed.", te: "సరే, ఏమీ మార్చలేదు." },
+  again: { hi: "Haan ya nahi?", en: "Yes or no?", te: "అవును లేదా కాదు?" },
+  yesDelete: { hi: "Haan, delete karo", en: "Yes, delete", te: "అవును, తొలగించు" },
+  yesEdit: { hi: "Haan, badlo", en: "Yes, change it", te: "అవును, మార్చు" },
+  no: { hi: "Nahi", en: "No", te: "వద్దు" },
+};
+
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
   "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
@@ -566,6 +589,141 @@ async function answerQuestion(result, heard, { voice, id }) {
   if (voice) speak(a.answer_text, a.language);   // typed questions: tap "Say again" to hear it
 }
 
+/* ================================================================ change the last entry by voice */
+
+// The newest entry saved in this browser tab. Kept in sessionStorage so a page reload does not lose it.
+function rememberSaved(saved) {
+  if (!saved) return;
+  const isAtt = saved.type === "attendance";
+  const ids = isAtt ? (saved.attendance || []).map((r) => r.id) : [saved.id];
+  if (!ids.length || ids.some((x) => x == null)) return;
+  try { sessionStorage.setItem("lastSaved", JSON.stringify({ kind: isAtt ? "attendance" : "entry", ids, date: saved.date })); }
+  catch { /* storage blocked: the command just says nothing was saved */ }
+}
+function readLastSaved() {
+  try { return JSON.parse(sessionStorage.getItem("lastSaved") || "null"); } catch { return null; }
+}
+function forgetLastSaved() {
+  try { sessionStorage.removeItem("lastSaved"); } catch { /* ignore */ }
+}
+
+/** Say a short message in the answer box (no question, no examples). */
+function showMessage(heard, text, lang, voice) {
+  showLive("");
+  hideAnswer();
+  lastAnswer.text = text;
+  lastAnswer.lang = lang;
+  $("answer-label").textContent = SAID_LABEL[lang] || SAID_LABEL.hi;
+  $("answer-q").textContent = heard;
+  $("answer-text").textContent = text;
+  $("answer-examples").hidden = true;
+  $("answer").hidden = false;
+  $("answer").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (voice) speak(text, lang);
+}
+
+/** "Yeh entry delete karoon?" Listen for haan / nahi. Returns "yes", "no", or null (no clear answer). */
+async function askYesNoHome(prompt, lang, id) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await speak(attempt === 0 ? prompt : T_CMD.again[lang], lang);
+    if (!alive(id)) return null;
+    showLive("Listening… say haan (yes) or nahi (no)");
+    let answer;
+    try {
+      answer = await listen((t) => { if (alive(id)) showLive(t || "Listening…"); }, PAUSE.yesno);
+    } catch { return null; }
+    if (!alive(id) || answer === null) return null;
+    const said = yesNo(answer);
+    if (said === "yes") return "yes";
+    if (said === "no" || said === "cancel") return "no";
+  }
+  return null;
+}
+
+function newestRow(rows, last) {
+  const found = rows.filter((r) => r.kind === last.kind && last.ids.includes(r.id));
+  return found.length ? found : null;
+}
+
+/** "last entry delete karo", "nahi 600 tha": read the entry out and change it only after a yes. */
+async function runCommand(result, heard, { voice, id }) {
+  const lang = langCode(result.language);
+  const cmd = result.command || {};
+  const say = (text) => showMessage(heard, text, lang, voice);
+  const last = readLastSaved();
+  if (!last) return say(T_CMD.none[lang]);
+
+  setMicState("busy");
+  let rows;
+  try {
+    rows = newestRow(await api("GET", `/api/entries?date=${encodeURIComponent(last.date)}`), last);
+  } catch (err) {
+    setMicState("idle");
+    toast(err.message, 4000);
+    return;
+  }
+  setMicState("idle");
+  if (!alive(id)) return;
+  if (!rows) { forgetLastSaved(); return say(T_CMD.gone[lang]); }
+
+  const isAtt = last.kind === "attendance";
+  const row = isAtt ? { type: "attendance", attendance: rows.map((r) => ({ trade: r.trade, count: r.count })) } : rows[0];
+  const editing = cmd.action === "edit_last_amount";
+  if (editing && isAtt) return say(T_CMD.noAmount[lang]);
+  if (editing && Number(row.amount) === Number(cmd.amount)) {
+    return say(T_CMD.same[lang].replace("{new}", cmd.amount));
+  }
+
+  const question = editing
+    ? T_CMD.editQ[lang].replace("{old}", row.amount).replace("{new}", cmd.amount)
+    : T_CMD.deleteQ[lang];
+  const prompt = `${readbackText(row, lang)} ${question}`;
+
+  hideAnswer();
+  showLive("");
+  $("last-cmd-heard").textContent = heard;
+  $("last-cmd-text").textContent = prompt;
+  $("last-cmd-yes").textContent = editing ? T_CMD.yesEdit[lang] : T_CMD.yesDelete[lang];
+  $("last-cmd-yes").className = "btn " + (editing ? "btn-save" : "btn-danger");
+  $("last-cmd-no").textContent = T_CMD.no[lang];
+  const finish = async (yes) => {
+    newFlow();
+    $("last-cmd").hidden = true;
+    if (!yes) return say(T_CMD.nothing[lang]);
+    try {
+      if (editing) {
+        const { id: rowId, kind, site, created_at, spoken_text, language, person_id, vendor_id, ...fields } = row;
+        await api("PUT", `/api/entries/${rowId}`, { ...fields, amount: cmd.amount });
+      } else {
+        for (const rowId of last.ids) {
+          await api("DELETE", isAtt ? `/api/attendance/${rowId}` : `/api/entries/${rowId}`);
+        }
+        forgetLastSaved();
+      }
+    } catch (err) {
+      toast(err.message, 4000);
+      return;
+    }
+    refreshAfterChange();
+    say(editing ? T_CMD.changed[lang] : T_CMD.deleted[lang]);
+  };
+  $("last-cmd-yes").onclick = () => finish(true);
+  $("last-cmd-no").onclick = () => finish(false);
+  $("last-cmd").hidden = false;
+  $("last-cmd").scrollIntoView({ block: "nearest", behavior: "smooth" });
+
+  if (voice && voiceFlowOn()) {
+    const reply = await askYesNoHome(prompt, lang, id);
+    if (!alive(id)) return;
+    showLive("");
+    if (reply === "yes") return finish(true);
+    if (reply === "no") return finish(false);
+    toast("Tap Yes or No.", 3000);
+  } else {
+    showLive("");
+  }
+}
+
 /** The sentence was not something we can record: say so, and show what to say instead. */
 function showUnclear(result, heard, { voice }) {
   const lang = langCode(result.language);
@@ -593,6 +751,7 @@ function showUnclear(result, heard, { voice }) {
 }
 
 function hideAnswer() {
+  $("last-cmd").hidden = true;
   $("answer").hidden = true;
   $("answer-examples").hidden = true;
   $("answer-label").textContent = ASKED_LABEL;
@@ -682,6 +841,9 @@ async function understand(text, { voice, id, language }) {
   const noTopic = result.kind === "question" && result.question && result.question.topic === "help";
   if (result.kind === "unclear" || noTopic) {
     return showUnclear(result, text, { voice });
+  }
+  if (result.kind === "command") {
+    return runCommand(result, text, { voice, id });
   }
   if (result.kind === "question") {
     if (result.ai_note) toast(result.ai_note, 5000);
@@ -1161,9 +1323,10 @@ async function saveCard() {
     if (editing) {
       await saveEdit(entry);
     } else {
-      await api("POST", "/api/entries", {
+      const saved = await api("POST", "/api/entries", {
         ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed,
       });
+      rememberSaved(saved);
     }
   } catch (err) {
     setPill("");

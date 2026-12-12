@@ -335,9 +335,34 @@ def _blank_entry(entry_type: str) -> dict:
     }
 
 
-def _result(kind: str, lang: str, entries=None, question=None) -> dict:
+def _result(kind: str, lang: str, entries=None, question=None, command=None) -> dict:
     return {"kind": kind, "language": lang, "entries": entries or [],
-            "question": question, "source": "rules"}
+            "question": question, "command": command, "source": "rules"}
+
+
+# ---------------------------------------------------------------- commands
+
+def _parse_command(tokens: list[Token], amounts, counts, person: str | None) -> dict | None:
+    """Spoken commands about the entry just saved: "last entry delete karo",
+    "nahi 600 tha". Returns {"action": ..., "amount": ...} or None."""
+    if counts or any(t.key in L.QUESTION for t in tokens):
+        return None
+    amount = _pick_amount(amounts)
+    ledger_words = _says_something_ledger(tokens, None, bool(amounts)) or person
+    if amount and not ledger_words:
+        cue = (_any(tokens, L.AMOUNT_WORD) or _any(tokens, L.LAST) or _any(tokens, L.ENTRY_WORD)
+               or _any(tokens, L.NO_CMD) or _any(tokens, L.EDIT_CUE))
+        if cue:
+            return {"action": "edit_last_amount", "amount": amount}
+        return None
+    if amounts:
+        return None
+    if _any(tokens, L.UNDO):
+        return {"action": "delete_last", "amount": None}
+    entry_ref = _any(tokens, L.LAST) or _any(tokens, L.ENTRY_WORD)
+    if entry_ref and (_any(tokens, L.DELETE) or _any(tokens, L.WRONG)):
+        return {"action": "delete_last", "amount": None}
+    return None
 
 
 # ---------------------------------------------------------------- questions
@@ -571,6 +596,9 @@ def _parse_one(text: str, language: str | None = None,
 
     ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
     person = _name_near(tokens, ko, L.EN_PERSON)
+    command = _parse_command(tokens, amounts, counts, person)
+    if command:
+        return _result("command", lang, command=command)
     if not _says_something_ledger(tokens, person, bool(amounts)):
         # "hello", "Ramesh aaj nahi aaya": do not make a card. A bare number with no
         # word about what it was for ("one two", "500") is not enough either.
