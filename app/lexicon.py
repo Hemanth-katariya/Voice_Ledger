@@ -247,8 +247,17 @@ TRADES = {
     "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది"],
 }
 ATTENDANCE_WORDS = ["aaye", "aae", "aye", "aaya", "aya", "hazir", "haazir", "hajir",
-                    "present", "came", "आए", "आये", "आया", "हाजिर", "हाज़िर",
-                    "వచ్చారు", "హాజరు"]
+                    "present", "came", "aayi", "aai", "aayee", "ayi",
+                    "आए", "आये", "आया", "आई", "आयी", "हाजिर", "हाज़िर",
+                    "వచ్చారు", "వచ్చాడు", "వచ్చింది", "హాజరు"]
+
+# One named worker, not a trade: "Ramesh aaj aaya", "Lakshmi aaj nahi aayi", "Ramesh aadha din"
+HALF_DAY_WORDS = ["aadha", "adha", "aadhe", "adhe", "half", "आधा", "आधे", "అర్ధ", "సగం"]
+ABSENT_WORDS = ["absent", "gair", "chutti", "leave", "anupasthit", "अनुपस्थित", "गैर", "छुट्टी", "గైర్హాజరు"]
+# "Ramesh ki dihadi 800 hai": his daily rate. Needs a worker's name and no "gave" verb.
+COPULA_WORDS = ["hai", "hain", "is", "are", "hota", "hoti", "है", "हैं", "होता", "होती", "ఉంది", "ఉన్నాయి"]
+RATE_WORDS = ["rate", "rates", "daily", "rozana", "rojana", "roz", "dihadi", "dihaadi", "dihari",
+              "दिहाड़ी", "दिहाडी", "रोज़ाना", "रोजाना", "रोज", "రేటు", "రోజువారీ"]
 
 # ---------------------------------------------------------------- payment
 
@@ -461,6 +470,10 @@ EN_PERSON = _set(EN_PERSON_BEFORE)
 EN_VENDOR = _set(EN_VENDOR_BEFORE)
 HONORIFIC = _set(HONORIFICS)
 SPLIT = _set(SPLIT_WORDS)
+HALF_DAY = _set(HALF_DAY_WORDS)
+ABSENT = _set(ABSENT_WORDS)
+RATE = _set(RATE_WORDS)
+COPULA = _set(COPULA_WORDS)
 WEEK = _set(WEEK_WORDS)
 TODAY = _set(TODAY_WORDS)
 DATE_WORD = _set(DATE_WORDS)
@@ -499,5 +512,5 @@ ALL_KEYWORDS = (
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
     | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
     | frozenset(SCREEN_OF) | frozenset(SOFT_SCREEN_OF) | SHARE | WHATSAPP
-    | WEEK | DATE_WORD | MOST | HISAAB | frozenset(QUESTION_TYPE_OF)
+    | WEEK | DATE_WORD | MOST | HISAAB | frozenset(QUESTION_TYPE_OF) | HALF_DAY | ABSENT | RATE
 )

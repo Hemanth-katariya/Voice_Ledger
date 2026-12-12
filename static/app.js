@@ -114,6 +114,22 @@ function isStopWord(text) {
   return STOP_WORDS.some((w) => t === w || t.startsWith(w + " ") || t.endsWith(" " + w) || t.includes(" " + w + " "));
 }
 
+// Who came, and daily rates
+const T_WORKER = {
+  status: {
+    full: { hi: "{name} poora din aaya", en: "{name} came for the full day", te: "{name} పూర్తి రోజు వచ్చారు" },
+    half: { hi: "{name} aadha din aaya", en: "{name} came for half a day", te: "{name} సగం రోజు వచ్చారు" },
+    none: { hi: "{name} nahi aaya", en: "{name} did not come", te: "{name} రాలేదు" },
+  },
+  markQ: { hi: "Hazri likh doon?", en: "Save the attendance?", te: "హాజరు నమోదు చేయనా?" },
+  markDone: { hi: "Hazri likh di.", en: "Attendance saved.", te: "హాజరు నమోదు అయింది." },
+  yesMark: { hi: "Haan, likho", en: "Yes, save", te: "అవును, సేవ్ చేయి" },
+  rateQ: { hi: "{name} ki dihadi {n} rupaye rakhoon?", en: "Set {name}'s daily rate to {n} rupees?",
+    te: "{name} రోజు కూలి {n} రూపాయలుగా పెట్టనా?" },
+  rateDone: { hi: "Dihadi set ho gayi.", en: "Daily rate set.", te: "రోజు కూలి సెట్ అయింది." },
+  yesRate: { hi: "Haan, rakho", en: "Yes, set it", te: "అవును, పెట్టు" },
+};
+
 const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
   "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
   "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
@@ -703,6 +719,9 @@ async function runCommand(result, heard, { voice, id }) {
   const cmd = result.command || {};
   const say = (text) => showMessage(heard, text, lang, voice);
   if (cmd.action === "open" || cmd.action === "share_summary") return runNavigation(cmd, say, lang);
+  if (cmd.action === "mark_present" || cmd.action === "set_rate") {
+    return runWorkerCommand(cmd, heard, { voice, id }, lang, say);
+  }
   const last = readLastSaved();
   if (!last) return say(T_CMD.none[lang]);
 
@@ -732,33 +751,46 @@ async function runCommand(result, heard, { voice, id }) {
     : T_CMD.deleteQ[lang];
   const prompt = `${readbackText(row, lang)} ${question}`;
 
+  const run = async () => {
+    if (editing) {
+      const { id: rowId, kind, site, created_at, spoken_text, language, person_id, vendor_id, ...fields } = row;
+      await api("PUT", `/api/entries/${rowId}`, { ...fields, amount: cmd.amount });
+    } else {
+      for (const rowId of last.ids) {
+        await api("DELETE", isAtt ? `/api/attendance/${rowId}` : `/api/entries/${rowId}`);
+      }
+      forgetLastSaved();
+    }
+  };
+  return confirmCommand({
+    heard, prompt, lang, voice, id, say, run,
+    yesLabel: editing ? T_CMD.yesEdit[lang] : T_CMD.yesDelete[lang],
+    yesClass: editing ? "btn-save" : "btn-danger",
+    doneText: editing ? T_CMD.changed[lang] : T_CMD.deleted[lang],
+  });
+}
+
+/** Show a yes/no panel for a command, ask it aloud when the munshi spoke, and do `run` only after a yes. */
+async function confirmCommand({ heard, prompt, lang, voice, id, say, run, yesLabel, yesClass, doneText }) {
   hideAnswer();
   showLive("");
   $("last-cmd-heard").textContent = heard;
   $("last-cmd-text").textContent = prompt;
-  $("last-cmd-yes").textContent = editing ? T_CMD.yesEdit[lang] : T_CMD.yesDelete[lang];
-  $("last-cmd-yes").className = "btn " + (editing ? "btn-save" : "btn-danger");
+  $("last-cmd-yes").textContent = yesLabel;
+  $("last-cmd-yes").className = "btn " + yesClass;
   $("last-cmd-no").textContent = T_CMD.no[lang];
   const finish = async (yes) => {
     newFlow();
     $("last-cmd").hidden = true;
     if (!yes) return say(T_CMD.nothing[lang]);
     try {
-      if (editing) {
-        const { id: rowId, kind, site, created_at, spoken_text, language, person_id, vendor_id, ...fields } = row;
-        await api("PUT", `/api/entries/${rowId}`, { ...fields, amount: cmd.amount });
-      } else {
-        for (const rowId of last.ids) {
-          await api("DELETE", isAtt ? `/api/attendance/${rowId}` : `/api/entries/${rowId}`);
-        }
-        forgetLastSaved();
-      }
+      await run();
     } catch (err) {
       toast(err.message, 4000);
       return;
     }
     refreshAfterChange();
-    say(editing ? T_CMD.changed[lang] : T_CMD.deleted[lang]);
+    say(doneText);
   };
   $("last-cmd-yes").onclick = () => finish(true);
   $("last-cmd-no").onclick = () => finish(false);
@@ -775,6 +807,27 @@ async function runCommand(result, heard, { voice, id }) {
   } else {
     showLive("");
   }
+}
+
+/** "Ramesh aaj aaya", "Ramesh ki dihadi 800 hai": mark attendance or set a rate, after a yes. */
+function runWorkerCommand(cmd, heard, { voice, id }, lang, say) {
+  const base = { heard, lang, voice, id, say };
+  if (cmd.action === "set_rate") {
+    return confirmCommand({
+      ...base,
+      prompt: T_WORKER.rateQ[lang].replace("{name}", cmd.name).replace("{n}", cmd.amount),
+      yesLabel: T_WORKER.yesRate[lang], yesClass: "btn-save", doneText: T_WORKER.rateDone[lang],
+      run: () => api("POST", "/api/workers/rate", { name: cmd.name, rate: cmd.amount }),
+    });
+  }
+  const phrase = (p) => T_WORKER.status[p.present === 1 ? "full" : p.present === 0.5 ? "half" : "none"][lang]
+    .replace("{name}", p.name);
+  const prompt = `${cmd.people.map(phrase).join(", ")}. ${T_WORKER.markQ[lang]}`;
+  return confirmCommand({
+    ...base, prompt,
+    yesLabel: T_WORKER.yesMark[lang], yesClass: "btn-save", doneText: T_WORKER.markDone[lang],
+    run: () => api("POST", "/api/worker-attendance", { people: cmd.people, spoken_text: heard }),
+  });
 }
 
 /** The sentence was not something we can record: say so, and show what to say instead. */
@@ -1654,6 +1707,72 @@ function openLedgerFor(name) {
   location.hash = "ledger";
 }
 
+const daysText = (n) => `${Number(n)} ${Number(n) === 1 ? "day" : "days"}`;
+
+/** One worker on the People screen: days, rate, what is still to pay, and a box to set the rate. */
+function workerItem(w) {
+  const today = w.advance_today ? `Today ${rupees(w.advance_today)} · ` : "";
+  const wages = w.total_wages ? `Wages ${rupees(w.total_wages)} · ` : "";
+  const hasRate = Boolean(w.daily_rate);
+  let row;
+  if (hasRate) {
+    const owes = w.due > 0, over = w.due < 0;
+    const worked = `${daysText(w.days_worked)} × ${rupees(w.daily_rate)} = ${rupees(w.earned)}`;
+    row = personRow({
+      icon: "👷",
+      title: w.trade ? `${w.name} · ${cap(w.trade)}` : w.name,
+      meta: `${worked} · Advance ${rupees(w.total_advance)} · ${wages}`.replace(/ · $/, ""),
+      amount: rupees(Math.abs(w.due)),
+      amountClass: owes ? "owed" : "clear",
+      sub: owes ? "to pay" : over ? "paid extra" : "settled",
+      label: `${w.name}, ${worked}, advance ${rupees(w.total_advance)}, wages ${rupees(w.total_wages)}. ` +
+        `${owes ? "Still to pay " + rupees(w.due) : over ? "Paid extra " + rupees(-w.due) : "Settled"}. Tap to see entries.`,
+      onTap: () => openLedgerFor(w.name),
+    });
+  } else {
+    const days = `${w.days_present} ${w.days_present === 1 ? "day" : "days"} present`;
+    row = personRow({
+      icon: "👷",
+      title: w.trade ? `${w.name} · ${cap(w.trade)}` : w.name,
+      meta: wages + today + (w.trade ? days : "Trade not set") + " · Daily rate not set",
+      amount: rupees(w.total_advance),
+      sub: "advance",
+      label: `${w.name}, total advance ${rupees(w.total_advance)}, ` +
+        `${w.total_wages ? "wages paid " + rupees(w.total_wages) + ", " : ""}${days}. Daily rate not set. Tap to see entries.`,
+      onTap: () => openLedgerFor(w.name),
+    });
+  }
+
+  const form = el("form", "rate-form");
+  const input = el("input");
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.placeholder = "Daily rate ₹";
+  input.value = hasRate ? String(w.daily_rate) : "";
+  input.setAttribute("aria-label", `${w.name} daily rate in rupees`);
+  const save = el("button", "btn btn-light", "Save rate");
+  save.type = "submit";
+  form.append(input, save);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const raw = input.value.trim();
+    const rate = raw === "" ? null : toNumber(raw);
+    if (raw !== "" && (!rate || rate <= 0)) { toast("Type the daily rate in rupees, for example 800."); input.focus(); return; }
+    save.disabled = true;
+    try {
+      await api("PUT", `/api/workers/${w.id}/rate`, { rate });
+      toast(rate ? "Daily rate saved ✓" : "Daily rate cleared");
+      loadPeople();
+    } catch (err) {
+      toast(err.message, 4000);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  row.append(form);
+  return row;
+}
+
 async function loadPeople() {
   let workers, vendors;
   try {
@@ -1664,21 +1783,7 @@ async function loadPeople() {
     return;
   }
   $("people-error").hidden = true;
-  $("worker-list").replaceChildren(...workers.map((w) => {
-    const days = `${w.days_present} ${w.days_present === 1 ? "day" : "days"} present`;
-    const today = w.advance_today ? `Today ${rupees(w.advance_today)} · ` : "";
-    const wages = w.total_wages ? `Wages ${rupees(w.total_wages)} · ` : "";
-    return personRow({
-      icon: "👷",
-      title: w.trade ? `${w.name} · ${cap(w.trade)}` : w.name,
-      meta: wages + today + (w.trade ? days : "Trade not set"),
-      amount: rupees(w.total_advance),
-      sub: "advance",
-      label: `${w.name}, total advance ${rupees(w.total_advance)}, ` +
-        `${w.total_wages ? "wages paid " + rupees(w.total_wages) + ", " : ""}${days}. Tap to see entries.`,
-      onTap: () => openLedgerFor(w.name),
-    });
-  }));
+  $("worker-list").replaceChildren(...workers.map((w) => workerItem(w)));
   $("vendor-list").replaceChildren(...vendors.map((v) => {
     const owes = v.owed > 0;
     const paid = v.paid ? ` · Paid ${rupees(v.paid)}` : "";

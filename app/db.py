@@ -67,6 +67,18 @@ CREATE TABLE IF NOT EXISTS attendance (
 
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date);
 
+-- One row per worker per day: present is 1 (full day) or 0.5 (half day). Absent = no row.
+CREATE TABLE IF NOT EXISTS worker_attendance (
+    id          INTEGER PRIMARY KEY,
+    worker_id   INTEGER NOT NULL REFERENCES workers(id),
+    date        TEXT NOT NULL,
+    present     REAL NOT NULL CHECK (present IN (0.5, 1)),
+    spoken_text TEXT NOT NULL DEFAULT '',
+    UNIQUE (worker_id, date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_worker_attendance_date ON worker_attendance(date);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -120,8 +132,15 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
         _migrate_entry_types(conn)
+        _add_column(conn, "workers", "daily_rate", "INTEGER")
         if _is_empty(conn):
             _seed(conn)
+
+
+def _add_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """Add a column to an existing table if it is not there yet (safe to run on every start)."""
+    if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def _migrate_entry_types(conn: sqlite3.Connection) -> None:
@@ -168,10 +187,10 @@ def _seed(conn: sqlite3.Connection, site: str | None = None) -> None:
     today = now.date().isoformat()
     yesterday = (now.date() - timedelta(days=1)).isoformat()
 
-    def add_worker(name, trade):
+    def add_worker(name, trade, rate):
         return conn.execute(
-            "INSERT INTO workers (name, trade, aliases) VALUES (?, ?, ?)",
-            (name, trade, json.dumps([])),
+            "INSERT INTO workers (name, trade, aliases, daily_rate) VALUES (?, ?, ?, ?)",
+            (name, trade, json.dumps([]), rate),
         ).lastrowid
 
     def add_vendor(name, aliases):
@@ -180,9 +199,9 @@ def _seed(conn: sqlite3.Connection, site: str | None = None) -> None:
             (name, json.dumps(aliases)),
         ).lastrowid
 
-    ramesh = add_worker("Ramesh", "mason")
-    suresh = add_worker("Suresh", "helper")
-    lakshmi = add_worker("Lakshmi", "helper")
+    ramesh = add_worker("Ramesh", "mason", 800)
+    suresh = add_worker("Suresh", "helper", 800)
+    lakshmi = add_worker("Lakshmi", "helper", 500)
     balaji = add_vendor("Balaji Traders", ["Balaji"])
     sri_sai = add_vendor("Sri Sai Sand Supply", ["Sri Sai", "Sai Sand"])
 
@@ -230,6 +249,12 @@ def _seed(conn: sqlite3.Connection, site: str | None = None) -> None:
         cols = ", ".join(record)
         marks = ", ".join("?" for _ in record)
         conn.execute(f"INSERT INTO entries ({cols}) VALUES ({marks})", tuple(record.values()))
+
+    # Who came, person by person: Lakshmi worked a full day yesterday and a half day today.
+    for worker_id, day, present in ((ramesh, yesterday, 1), (suresh, yesterday, 1), (lakshmi, yesterday, 1),
+                                    (ramesh, today, 1), (suresh, today, 1), (lakshmi, today, 0.5)):
+        conn.execute("INSERT INTO worker_attendance (worker_id, date, present, spoken_text) VALUES (?, ?, ?, ?)",
+                     (worker_id, day, present, ""))
 
     spoken = "aaj 2 mason aur 4 helper aaye"
     for trade, count in (("mason", 2), ("helper", 4)):

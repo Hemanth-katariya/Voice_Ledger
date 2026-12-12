@@ -307,10 +307,10 @@ one(C, "Suresh ko 600 advance UPI se diya", "advance", 600, person="Suresh", pay
 # ---------------------------------------------------------------- not entries at all
 C = "not_entries"
 for _text in [
-    "hello", "namaste", "kya haal hai", "Ramesh aaj nahi aaya", "good morning",
+    "hello", "namaste", "kya haal hai", "Raju aaj nahi aaya", "good morning",
     "mausam bahut accha hai", "thank you", "testing testing one two", "Ramesh kahan hai",
     "bulao Ramesh ko", "aaj dhoop bahut hai", "kuch nahi", "okay bye",
-    "क्या हाल है", "नमस्ते", "रमेश आज नहीं आया", "హలో", "ఎలా ఉన్నారు", "ఇవాళ వర్షం వచ్చింది",
+    "क्या हाल है", "नमस्ते", "राजू आज नहीं आया", "హలో", "ఎలా ఉన్నారు", "ఇవాళ వర్షం వచ్చింది",
     "what is your name", "can you hear me",
 ]:
     add(C, _text, kind="unclear")
@@ -402,3 +402,33 @@ ask(C, "Suresh ko kitna dena hai", "worker_account", name="Suresh")
 ask(C, "sabse zyada kharcha kis pe hua", "top_spend")
 ask(C, "what did we spend the most on", "top_spend")
 ask(C, "kitna udhaar baaki hai", "vendor_due")
+
+# ---------------------------------------------------------------- who came, and daily rates
+C = "worker_attendance"
+for _text, _people in [
+    ("Ramesh aaj aaya", [("Ramesh", 1)]),
+    ("Ramesh aur Suresh aaye", [("Ramesh", 1), ("Suresh", 1)]),
+    ("Lakshmi aaj nahi aayi", [("Lakshmi", 0)]),
+    ("Ramesh aadha din", [("Ramesh", 0.5)]),
+    ("Ramesh aaya aur Suresh nahi aaya", [("Ramesh", 1), ("Suresh", 0)]),
+    ("Ramesh came today", [("Ramesh", 1)]),
+    ("Suresh half day", [("Suresh", 0.5)]),
+    ("रमेश आज आया", [("Ramesh", 1)]),
+    ("लक्ष्मी आज नहीं आई", [("Lakshmi", 0)]),
+    ("రమేష్ వచ్చాడు", [("Ramesh", 1)]),
+    ("Ramesh aaj hazir hai", [("Ramesh", 1)]),
+    ("Suresh absent", [("Suresh", 0)]),
+    ("Ramesh Suresh Lakshmi teeno aaye", [("Ramesh", 1), ("Suresh", 1), ("Lakshmi", 1)]),
+]:
+    add(C, _text, kind="command", command={"action": "mark_present",
+                                           "people": [{"name": n, "present": p} for n, p in _people]})
+for _text, _name, _rate in [
+    ("Ramesh ki dihadi 800 hai", "Ramesh", 800), ("Suresh ka rate 700", "Suresh", 700),
+    ("Lakshmi ki mazdoori 500 hai", "Lakshmi", 500), ("set Ramesh daily wage to 900", "Ramesh", 900),
+    ("रमेश की दिहाड़ी 850 है", "Ramesh", 850), ("Ramesh ki dihadi paanch sau pachaas hai", "Ramesh", 550),
+]:
+    add(C, _text, kind="command", command={"action": "set_rate", "name": _name, "amount": _rate})
+one(C, "Ramesh ko 800 dihadi di", "wage", 800, person="Ramesh")
+one(C, "Suresh ki salary 8000 UPI se", "wage", 8000, person="Suresh", payment="upi")
+add(C, "Raju aaj aaya", kind="unclear")
+add(C, "aaj 5 mason aaye", entries=[entry("attendance", attendance=[{"trade": "mason", "count": 5}])])

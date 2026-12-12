@@ -13,10 +13,10 @@ from tests.test_ai import AiTestBase, FakeHttp, entry, sarvam_reply
 WORKERS = [{"id": 1, "name": "Ramesh", "aliases": "[]"}, {"id": 2, "name": "Suresh", "aliases": "[]"}]
 
 UNCLEAR = [
-    "hello", "namaste", "good morning", "thank you", "Ramesh aaj nahi aaya",
+    "hello", "namaste", "good morning", "thank you", "Raju aaj nahi aaya",
     "mausam bahut accha hai", "Ramesh kahan hai", "bulao Ramesh ko", "testing testing one two",
     "okay bye", "kuch nahi",
-    "नमस्ते", "रमेश आज नहीं आया", "हलो", "హలో", "ఎలా ఉన్నారు",
+    "नमस्ते", "राजू आज नहीं आया", "हलो", "హలో", "ఎలా ఉన్నారు",
     "!!!", "...",
 ]
 
@@ -41,6 +41,11 @@ class UnclearParserTest(unittest.TestCase):
                 self.assertEqual(result["kind"], "unclear", result)
                 self.assertEqual(result["entries"], [])
                 self.assertIsNone(result["question"])
+
+    def test_a_saved_worker_not_coming_is_attendance_not_unclear(self):
+        # Since per-worker attendance: a known name + "nahi aaya" is a real command.
+        result = parse("Ramesh aaj nahi aaya", workers=WORKERS)
+        self.assertEqual(result["command"]["action"], "mark_present")
 
     def test_language_is_still_reported(self):
         self.assertEqual(parse("నమస్తే")["language"], "te")

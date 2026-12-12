@@ -170,6 +170,31 @@ T = {
         "en": "{name}: advance {adv} rupees, wages {wages} rupees, present {days} days.",
         "te": "{name}: అడ్వాన్స్ {adv} రూపాయలు, కూలి {wages} రూపాయలు, {days} రోజులు హాజరు.",
     },
+    "settle": {
+        "hi": "{name}: {days} din x {rate} = {earned} rupaye. Advance {adv}, mazdoori {wages}. ",
+        "en": "{name}: {days} days x {rate} = {earned} rupees. Advance {adv}, wages {wages}. ",
+        "te": "{name}: {days} రోజులు x {rate} = {earned} రూపాయలు. అడ్వాన్స్ {adv}, కూలి {wages}. ",
+    },
+    "settle_due": {
+        "hi": "Abhi dena baaki: {n} rupaye.",
+        "en": "Still to pay: {n} rupees.",
+        "te": "ఇంకా ఇవ్వాల్సింది: {n} రూపాయలు.",
+    },
+    "settle_over": {
+        "hi": "{n} rupaye zyada de diye gaye hain.",
+        "en": "{n} rupees more has been paid than earned.",
+        "te": "{n} రూపాయలు ఎక్కువ ఇచ్చారు.",
+    },
+    "settle_even": {
+        "hi": "Hisaab barabar hai.",
+        "en": "The account is settled.",
+        "te": "లెక్క సరిపోయింది.",
+    },
+    "account_norate": {
+        "hi": "{name}: {days} din kaam kiya, advance {adv} rupaye, mazdoori {wages} rupaye. Dihadi abhi set nahi hai.",
+        "en": "{name}: worked {days} days, advance {adv} rupees, wages {wages} rupees. The daily rate is not set yet.",
+        "te": "{name}: {days} రోజులు పని చేశారు, అడ్వాన్స్ {adv} రూపాయలు, కూలి {wages} రూపాయలు. రోజు కూలి ఇంకా సెట్ చేయలేదు.",
+    },
     "bad_date": {
         "hi": "Woh tarikh samajh nahi aayi.",
         "en": "I could not work out that date.",
@@ -237,6 +262,12 @@ def _day_of_month(today: datetime.date, day) -> datetime.date | None:
         return None
 
 
+def _days(n) -> str:
+    """Days worked, read aloud: 2 or 1.5."""
+    n = float(n or 0)
+    return str(int(n)) if n == int(n) else str(round(n, 1))
+
+
 def _find(name, records):
     return match_name(name, records) if name else None
 
@@ -280,10 +311,23 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         if not match:
             return _out(topic, _say("no_worker", lang, name=name or ""), name=name, found=False)
         row = next(r for r in reports.worker_advances(conn, today) if r["id"] == match["id"])
+        data = dict(name=row["name"], found=True, advance=row["total"], wages=row["wages"],
+                    days_present=row["days_present"], days_worked=row["days_worked"],
+                    daily_rate=row["daily_rate"], earned=row["earned"], due=row["due"])
+        days = _days(row["days_worked"])
+        if row["daily_rate"]:
+            text_out = _say("settle", lang, name=row["name"], days=days, rate=inr(row["daily_rate"]),
+                            earned=inr(row["earned"]), adv=inr(row["total"]), wages=inr(row["wages"]))
+            due = row["due"]
+            text_out += (_say("settle_due", lang, n=inr(due)) if due > 0
+                         else _say("settle_over", lang, n=inr(-due)) if due < 0
+                         else _say("settle_even", lang))
+            return _out(topic, text_out, **data)
+        if row["days_marked"]:
+            return _out(topic, _say("account_norate", lang, name=row["name"], days=days,
+                                    adv=inr(row["total"]), wages=inr(row["wages"])), **data)
         return _out(topic, _say("account", lang, name=row["name"], adv=inr(row["total"]),
-                                wages=inr(row["wages"]), days=row["days_present"]),
-                    name=row["name"], found=True, advance=row["total"], wages=row["wages"],
-                    days_present=row["days_present"])
+                                wages=inr(row["wages"]), days=row["days_present"]), **data)
 
     if topic == "spend_today":
         parts = reports.spend_by_type(conn, start, end)

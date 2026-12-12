@@ -12,9 +12,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import ai, answers, config, db, reports, summary
+from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
-    list_entries, load_people, save_entry, save_warnings, update_entry,
+    _find_or_create, list_entries, load_people, save_entry, save_warnings, update_entry,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -333,9 +334,114 @@ def workers():
     return [
         {"id": r["id"], "name": r["name"], "trade": r["trade"], "total_advance": r["total"],
          "advance_today": r["today"], "advances": r["times"], "last_advance": r["last_date"],
-         "total_wages": r["wages"], "days_present": r["days_present"]}
+         "total_wages": r["wages"], "days_present": r["days_present"],
+         "daily_rate": r["daily_rate"], "days_worked": r["days_worked"],
+         "earned": r["earned"], "due": r["due"]}
         for r in rows
     ]
+
+
+MAX_RATE = 100_000   # a daily rate above this is surely a mishearing
+
+
+class PersonPresent(BaseModel):
+    name: str = ""
+    present: float = 1
+
+
+class PresenceIn(BaseModel):
+    people: list[PersonPresent] = []
+    date: str | None = None
+    spoken_text: str | None = None
+
+
+@app.post("/api/worker-attendance")
+def mark_worker_attendance(body: PresenceIn):
+    """Mark who came: present 1 = full day, 0.5 = half day, 0 = did not come (clears the mark)."""
+    if not 1 <= len(body.people) <= 20:
+        raise HTTPException(status_code=422, detail="Say whose attendance to mark.")
+    day = _check_date(body.date)
+    if day > db.today_str():
+        raise HTTPException(status_code=422, detail="Attendance cannot be marked for a future day.")
+    spoken = " ".join((body.spoken_text or "").split())[:200]
+    marked = []
+    with db.get_conn() as conn:
+        for p in body.people:
+            name = " ".join(p.name.split())[:80]
+            if not name:
+                raise HTTPException(status_code=422, detail="A name is missing.")
+            if p.present not in (0, 0.5, 1):
+                raise HTTPException(status_code=422, detail="Present must be 1 (full day), 0.5 (half day) or 0.")
+            if p.present == 0:
+                match = match_name(name, load_people(conn, "workers"))
+                if match:
+                    conn.execute("DELETE FROM worker_attendance WHERE worker_id = ? AND date = ?",
+                                 (match["id"], day))
+                    marked.append({"name": match["name"], "present": 0})
+                continue
+            worker_id = _find_or_create(conn, "workers", name)
+            conn.execute(
+                "INSERT INTO worker_attendance (worker_id, date, present, spoken_text) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(worker_id, date) DO UPDATE SET present = excluded.present, "
+                "spoken_text = excluded.spoken_text",
+                (worker_id, day, p.present, spoken))
+            marked.append({"name": conn.execute("SELECT name FROM workers WHERE id = ?",
+                                                (worker_id,)).fetchone()["name"], "present": p.present})
+    return {"date": day, "marked": marked}
+
+
+@app.get("/api/worker-attendance")
+def get_worker_attendance(date: str | None = Query(default=None)):
+    """Who was marked present on a day (default today)."""
+    day = _check_date(date)
+    with db.get_conn() as conn:
+        rows = conn.execute(
+            "SELECT w.id AS worker_id, w.name, a.present FROM worker_attendance a "
+            "JOIN workers w ON w.id = a.worker_id WHERE a.date = ? ORDER BY w.name", (day,))
+        return {"date": day, "present": [dict(r) for r in rows]}
+
+
+class RateIn(BaseModel):
+    name: str | None = None
+    rate: float | None = None
+
+
+def _clean_rate(value, allow_none: bool = False) -> int | None:
+    if value is None and allow_none:
+        return None
+    if value is None or value != value or not 0 < value <= MAX_RATE:
+        raise HTTPException(status_code=422, detail=f"A daily rate is between 1 and {MAX_RATE:,} rupees.")
+    return int(round(value))
+
+
+def _worker_row(conn, worker_id: int) -> dict:
+    row = next(r for r in reports.worker_advances(conn, db.today_str()) if r["id"] == worker_id)
+    return {"id": row["id"], "name": row["name"], "daily_rate": row["daily_rate"],
+            "days_worked": row["days_worked"], "earned": row["earned"], "due": row["due"]}
+
+
+@app.post("/api/workers/rate")
+def set_rate_by_name(body: RateIn):
+    """Set a worker's daily rate by name (used by "Ramesh ki dihadi 800 hai")."""
+    name = " ".join((body.name or "").split())[:80]
+    if not name:
+        raise HTTPException(status_code=422, detail="Say whose daily rate to set.")
+    rate = _clean_rate(body.rate)
+    with db.get_conn() as conn:
+        worker_id = _find_or_create(conn, "workers", name)
+        conn.execute("UPDATE workers SET daily_rate = ? WHERE id = ?", (rate, worker_id))
+        return _worker_row(conn, worker_id)
+
+
+@app.put("/api/workers/{worker_id}/rate")
+def set_rate(worker_id: int, body: RateIn):
+    """Set (or clear, with null) a worker's daily rate from the People screen."""
+    rate = _clean_rate(body.rate, allow_none=True)
+    with db.get_conn() as conn:
+        if not conn.execute("SELECT 1 FROM workers WHERE id = ?", (worker_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="That worker was not found.")
+        conn.execute("UPDATE workers SET daily_rate = ? WHERE id = ?", (rate, worker_id))
+        return _worker_row(conn, worker_id)
 
 
 @app.get("/api/vendors")

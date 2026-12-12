@@ -376,11 +376,99 @@ def _parse_navigation(tokens: list[Token]) -> dict | None:
     return None
 
 
-def _parse_command(tokens: list[Token], amounts, counts, person: str | None) -> dict | None:
-    """Spoken commands about the entry just saved: "last entry delete karo",
-    "nahi 600 tha". Returns {"action": ..., "amount": ...} or None."""
+def _known_names_in(tokens: list[Token], records) -> list[str]:
+    """Every saved name spoken in the sentence, in order: "Ramesh aur Suresh aaye"."""
+    found: list[str] = []
+    n = len(tokens)
+    i = 0
+    while i < n:
+        if not _is_name_token(tokens[i].key):
+            i += 1
+            continue
+        for size in (2, 1):
+            window = tokens[i:i + size]
+            if len(window) < size or not all(_is_name_token(t.key) for t in window):
+                continue
+            match = match_name(" ".join(t.raw for t in window), records)
+            if match:
+                if match["name"] not in found:
+                    found.append(match["name"])
+                i += size
+                break
+        else:
+            i += 1
+    return found
+
+
+def _presence_of(tokens: list[Token]) -> float:
+    """How much of the day one clause says the person came: 1, 0.5, or 0 (did not come)."""
+    if _any(tokens, L.ABSENT) or _any(tokens, L.NO_CMD):
+        return 0
+    return 0.5 if _any(tokens, L.HALF_DAY) else 1
+
+
+def _is_presence_clause(tokens: list[Token]) -> bool:
+    return _any(tokens, L.ATTENDANCE) or _any(tokens, L.HALF_DAY) or _any(tokens, L.ABSENT)
+
+
+def _parse_presence(text: str, tokens: list[Token], workers) -> dict | None:
+    """"Ramesh aaj aaya", "Ramesh aur Suresh aaye", "Lakshmi aaj nahi aayi", "Ramesh aadha din"."""
+    if not workers or not _is_presence_clause(tokens) or _says_something_ledger(tokens, None, False):
+        return None
+    clauses = [c for c in _SPLIT_RE.split(text) if c and c.strip()]
+    clause_tokens = [tokenize(c) for c in clauses]
+    people: list[dict] = []
+    if len(clauses) > 1 and all(_is_presence_clause(t) for t in clause_tokens):
+        for ct in clause_tokens:                    # "Ramesh aaya aur Suresh nahi aaya"
+            for name in _known_names_in(ct, workers):
+                people.append({"name": name, "present": _presence_of(ct)})
+    else:
+        for name in _known_names_in(tokens, workers):
+            people.append({"name": name, "present": _presence_of(tokens)})
+    seen, unique = set(), []
+    for p in people:
+        if p["name"] not in seen:
+            seen.add(p["name"])
+            unique.append(p)
+    if not unique:
+        return None
+    return {"action": "mark_present", "people": unique, "amount": None}
+
+
+def _parse_rate(tokens: list[Token], amounts, person: str | None, workers) -> dict | None:
+    """"Ramesh ki dihadi 800 hai": set a worker's daily rate."""
+    if not amounts or person or not workers:
+        return None
+    if _any(tokens, L.GAVE) or _any(tokens, L.TOOK) or _any(tokens, L.ADVANCE):
+        return None
+    if _any(tokens, L.UPI) or _any(tokens, L.CREDIT):
+        return None                              # money moving, not a rate
+    about_a_name = _name_near(tokens, L.KA) is not None
+    # "dihadi / rate / daily" says it is a rate. "ki mazdoori 800 hai" does too; but
+    # "Suresh ki salary 8000" with nothing more is a payment.
+    if not (_any(tokens, L.RATE) or (_any(tokens, L.WAGE) and about_a_name and _any(tokens, L.COPULA))):
+        return None
+    names = _known_names_in(tokens, workers)
+    amount = _pick_amount(amounts)
+    if len(names) != 1 or not amount:
+        return None
+    return {"action": "set_rate", "name": names[0], "amount": amount}
+
+
+def _parse_command(tokens: list[Token], amounts, counts, person: str | None,
+                   workers=None, text: str = "") -> dict | None:
+    """Spoken commands: about the entry just saved ("last entry delete karo", "nahi 600 tha"),
+    about one worker (marking who came, setting a daily rate), and moving around the app.
+    Returns {"action": ..., ...} or None."""
     if counts or any(t.key in L.QUESTION for t in tokens):
         return None
+    rate = _parse_rate(tokens, amounts, person, workers)
+    if rate:
+        return rate
+    if not amounts:
+        presence = _parse_presence(text, tokens, workers)
+        if presence:
+            return presence
     if not amounts:
         nav = _parse_navigation(tokens)
         if nav:
@@ -692,7 +780,7 @@ def _parse_one(text: str, language: str | None = None,
 
     ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
     person = _name_near(tokens, ko, L.EN_PERSON)
-    command = _parse_command(tokens, amounts, counts, person)
+    command = _parse_command(tokens, amounts, counts, person, workers, text)
     if command:
         return _result("command", lang, command=command)
     if not _says_something_ledger(tokens, person, bool(amounts)):

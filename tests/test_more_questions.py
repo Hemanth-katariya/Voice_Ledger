@@ -142,10 +142,11 @@ class AnswerMoreTest(unittest.TestCase):
     # ---- one worker
 
     def test_worker_account(self):
+        # the demo data gives Ramesh a daily rate of 800 and two days worked
         self.assertEqual(self.ask("Ramesh ka hisaab")["answer_text"],
-                         "Ramesh: advance 500 rupaye, mazdoori 0 rupaye, 1 din hazir.")
+                         "Ramesh: 2 din x 800 = 1,600 rupaye. Advance 500, mazdoori 0. Abhi dena baaki: 1,100 rupaye.")
         self.assertEqual(self.ask("Ramesh account", "en-IN")["answer_text"],
-                         "Ramesh: advance 500 rupees, wages 0 rupees, present 1 days.")
+                         "Ramesh: 2 days x 800 = 1,600 rupees. Advance 500, wages 0. Still to pay: 1,100 rupees.")
         self.assertIn("అడ్వాన్స్ 500", self.ask("రమేష్ ఖాతా")["answer_text"])
 
     def test_account_with_wages(self):

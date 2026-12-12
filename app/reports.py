@@ -90,11 +90,24 @@ def attendance_by_trade(conn: sqlite3.Connection, day: str) -> list[dict]:
     ]
 
 
+def settle(row: dict) -> dict:
+    """Add what the worker has earned and what is still to pay: days worked x daily rate,
+    minus advances, minus wages already paid. Needs a daily rate; otherwise both are None.
+    A negative amount due means the worker has been paid more than earned so far."""
+    rate = row.get("daily_rate")
+    if rate:
+        earned = int(round(row["days_worked"] * rate))
+        row["earned"], row["due"] = earned, earned - row["total"] - row["wages"]
+    else:
+        row["earned"] = row["due"] = None
+    return row
+
+
 def worker_advances(conn: sqlite3.Connection, day: str) -> list[dict]:
     """Every worker with total advance so far, how many times, today's advance,
-    wages paid and days present."""
+    wages paid, days present, days worked, daily rate and the amount due."""
     return [
-        dict(r) for r in conn.execute(
+        settle(dict(r)) for r in conn.execute(
             """
             SELECT w.id, w.name, w.trade,
                    COALESCE(SUM(e.amount), 0) AS total,
@@ -107,7 +120,12 @@ def worker_advances(conn: sqlite3.Connection, day: str) -> list[dict]:
                    -- worker's trade was on site (it cannot see one person).
                    (SELECT COUNT(DISTINCT a.date) FROM attendance a
                      WHERE w.trade IS NOT NULL AND LOWER(a.trade) = LOWER(w.trade)
-                       AND a.count > 0) AS days_present
+                       AND a.count > 0) AS days_present,
+                   -- Marked person by person ("Ramesh aaya"): full days count 1, half days 0.5.
+                   (SELECT COALESCE(SUM(wa.present), 0) FROM worker_attendance wa
+                     WHERE wa.worker_id = w.id) AS days_worked,
+                   (SELECT COUNT(*) FROM worker_attendance wa WHERE wa.worker_id = w.id) AS days_marked,
+                   w.daily_rate AS daily_rate
             FROM workers w
             LEFT JOIN entries e ON e.person_id = w.id AND e.type = 'advance'
             GROUP BY w.id ORDER BY total DESC, w.name
