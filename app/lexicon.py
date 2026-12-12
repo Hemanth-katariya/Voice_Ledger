@@ -126,6 +126,7 @@ NOT_AMOUNT_AFTER = ["baje", "बजे", "din", "दिन", "day", "days", "gha
 
 ADVANCE_WORDS = [
     "advance", "advanced", "adv", "edvance", "adwance", "peshgi",
+    "advans", "advanc", "advanse", "advence", "advanz", "adwans", "edvans", "edvanse", "advanace", "avance",
     "एडवांस", "अडवांस", "एडवान्स", "अडवान्स", "पेशगी",
     "అడ్వాన్స్", "అడ్వాన్సు",
 ]
@@ -169,13 +170,15 @@ RECEIVED_WORDS = ["received", "receive", "recieved", "jama", "जमा", "అ�
 GOT_VERBS = ["mila", "mile", "mili", "milaa", "aaya", "aaye", "aya", "aye", "got",
              "मिला", "मिले", "मिली", "आया", "आए", "आये",
              "వచ్చాయి", "వచ్చింది", "వచ్చాయ్"]
+# Unlike "aaya/aaye" these only ever mean money arrived when an amount is said
+GOT_MONEY_ONLY_WORDS = ["mila", "mile", "mili", "milaa", "मिला", "मिले", "मिली", "వచ్చాయి", "వచ్చింది"]
 MONEY_WORDS = ["cash", "paise", "paisa", "paisaa", "rupaye", "rupees", "nakad", "nagad",
                "payment", "कैश", "पैसे", "पैसा", "नकद", "नगद", "रुपये", "रुपए",
                "రూపాయలు", "డబ్బు", "డబ్బులు", "క్యాష్"]
 
 # material: canonical item -> words
 MATERIAL_ITEMS = {
-    "cement": ["cement", "siment", "सीमेंट", "सिमेंट", "సిమెంట్"],
+    "cement": ["cement", "siment", "cemant", "sement", "cament", "simant", "cimant", "cemet", "semant", "सीमेंट", "सिमेंट", "సిమెంట్"],
     "sand": ["ret", "reti", "balu", "baalu", "sand", "रेत", "रेती", "बालू", "ఇసుక"],
     "stone chips": ["gitti", "giti", "gitty", "rodi", "bajri", "aggregate",
                     "गिट्टी", "गिट्टि", "रोड़ी", "बजरी", "కంకర"],
@@ -207,7 +210,7 @@ TRANSPORT_HIRE_WORDS = ["bhada", "bhaada", "bhara", "bhaara", "kiraya", "kiraaya
                         "fare", "hire", "rent", "transport",
                         "भाड़ा", "भाडा", "किराया", "ट्रांसपोर्ट", "బాడుగ", "కిరాయి"]
 VEHICLES = {
-    "tractor": ["tractor", "ट्रैक्टर", "ट्रेक्टर", "ట్రాక్టర్"],
+    "tractor": ["tractor", "tracter", "trector", "tractar", "ट्रैक्टर", "ट्रेक्टर", "ట్రాక్టర్"],
     "auto": ["auto", "ऑटो", "ओटो", "ఆటో"],
     "tempo": ["tempo", "टेम्पो", "टेंपो"],
     "JCB": ["jcb", "जेसीबी"],
@@ -296,6 +299,11 @@ STOPWORDS = [
     "kiya", "kiye", "kar", "karo", "hua", "hue", "hui", "hai", "hain", "tha", "thi",
     "gaya", "gaye", "raha", "rahe", "wala", "wale", "for", "with", "today", "yesterday",
     "ab", "bhi", "to", "toh", "ok", "okay", "please", "save",
+    # fillers people say before the sentence
+    "achha", "accha", "acha", "achchha", "suno", "sunno", "sunna", "arre", "arey", "are", "haan", "han",
+    "haa", "haanji", "yaar", "dekho", "chalo", "theek", "thik", "matlab", "bas", "hello", "hi", "hey",
+    "listen", "so", "well", "um", "uh", "umm", "hmm", "yes", "yeah", "likho", "likh",
+    "अच्छा", "सुनो", "अरे", "हाँ", "हां", "यार", "देखो", "चलो", "ठीक", "मतलब",
     "आज", "कल", "अभी", "कुल", "टोटल", "सब", "मैंने", "हमने", "ने", "और", "दिया", "दिए",
     "दी", "दे", "लिया", "किया", "हुआ", "हुए", "है", "हैं", "था", "भी", "तो",
     "ఈరోజు", "నేడు", "మొత్తం", "ఇచ్చాను", "ఇచ్చా", "మరియు", "లో",
@@ -350,6 +358,7 @@ TOOK = _set(TOOK_VERBS)
 GAVE = _set(GAVE_VERBS)
 RECEIVED = _set(RECEIVED_WORDS)
 GOT = _set(GOT_VERBS)
+GOT_MONEY_ONLY = _set(GOT_MONEY_ONLY_WORDS)
 MONEY = _set(MONEY_WORDS)
 ITEM_OF = _rev(MATERIAL_ITEMS)
 UNIT_OF = _rev(UNITS)

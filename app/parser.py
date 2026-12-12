@@ -282,13 +282,19 @@ def _name_near(tokens: list[Token], before: frozenset, after: frozenset = frozen
 def _classify_spans(tokens: list[Token], spans: list[Span]):
     """Split numbers into amount candidates, quantities and head counts."""
     amounts, quantities, counts = [], [], []
+    hire = _any(tokens, L.HIRE)
     for s in spans:
         after = tokens[s.end].key if s.end < len(tokens) else None
         before = tokens[s.start - 1].key if s.start > 0 else None
         unit = _find(after, L.UNIT_OF) if after else None
         trade = _find(after, L.TRADE_OF) if after else None
-        if after and _find(after, L.WAGE) is not None:
+        if (not trade and before and after and _find(before, L.TRADE_OF) is not None
+                and _find(after, L.ATTENDANCE) is not None):
+            counts.append((_find(before, L.TRADE_OF), s.value))   # "mazdoor 20 aaye"
+        elif after and _find(after, L.WAGE) is not None:
             amounts.append((s.value, True))    # "500 मजदूरी" is money, not 500 labourers
+        elif unit in ("tractor", "truck") and hire:
+            amounts.append((s.value, False))   # "800 tractor ka bhada": money, not 800 tractors
         elif unit:
             quantities.append((s.value, unit))
         elif trade:
@@ -421,11 +427,14 @@ def purpose_said(tokens: list[Token]) -> bool:
     return _any(tokens, L.ADVANCE) or _any(tokens, L.WAGE)
 
 
-def _entry_type(tokens: list[Token], person: str | None, kind: str | None) -> str:
+def _entry_type(tokens: list[Token], person: str | None, kind: str | None,
+                has_amount: bool = False) -> str:
     has_item = _any(tokens, L.ITEM_OF)
     has_advance = _any(tokens, L.ADVANCE)
     has_wage = _any(tokens, L.WAGE)
-    got_money = _any(tokens, L.GOT) and _any(tokens, L.MONEY)
+    got_money = _any(tokens, L.GOT) and (_any(tokens, L.MONEY) or (
+        # "5000 mila sir se": an amount that "arrived", with nobody being paid
+        has_amount and not person and _any(tokens, L.GOT_MONEY_ONLY)))
     if (_any(tokens, L.RECEIVED) or got_money) and not has_item and not has_advance and not has_wage:
         return "cash_in"
     if kind == "vendor" and not has_item:
@@ -500,7 +509,7 @@ def parse(text: str, language: str | None = None,
     if giver:
         entry_type = "cash_in"
     else:
-        entry_type = _entry_type(tokens, person, kind)
+        entry_type = _entry_type(tokens, person, kind, bool(amounts))
     entry = _blank_entry(entry_type)
     entry["amount"] = _pick_amount(amounts)
     entry["payment"] = _payment(tokens)
