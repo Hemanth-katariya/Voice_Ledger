@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -59,6 +59,13 @@ def home():
     for name in ("i18n.js", "app.js", "style.css"):
         page = page.replace(f'"/static/{name}"', f'"{_versioned(name)}"')
     return HTMLResponse(page)
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    """Lets a phone add the app to its home screen."""
+    return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/status")

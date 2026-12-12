@@ -215,7 +215,9 @@ async function api(method, url, body) {
   try {
     res = await fetch(url, opts);
   } catch {
-    throw new Error("Could not reach the server. Check the connection and try again.");
+    const down = new Error("Could not reach the server. Check the connection and try again.");
+    down.network = true;               // the request never arrived: a save can wait on the phone
+    throw down;
   }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
@@ -1514,10 +1516,18 @@ async function saveCard() {
     if (editing) {
       await saveEdit(entry);
     } else {
-      const saved = await api("POST", "/api/entries", {
+      const payload = {
         ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed, checks: true,
-        heard_as: card.parsed,
-      });
+        heard_as: card.parsed, date: istToday(),
+      };
+      let saved = null;
+      try {
+        saved = await api("POST", "/api/entries", payload);
+      } catch (err) {
+        if (!err.network) throw err;
+        queuePending(payload);          // no internet: keep it on the phone, send it later
+        card.queued = true;
+      }
       rememberSaved(saved);
       buzz();
       hideFirstHint();
@@ -1544,7 +1554,12 @@ async function saveCard() {
   } else {
     $("type-input").value = "";
     showLive("");
-    toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
+    if (card.queued) {
+      card.queued = false;
+      toast("Saved on this phone. It will be sent when the internet is back.", 4500);
+    } else {
+      toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
+    }
     refreshAfterChange();
     if (queue.length) return openNextQueued(queue, voice, heard, lang);
     if (voice && handsFreeOn() && voiceFlowOn()) {
@@ -1555,6 +1570,71 @@ async function saveCard() {
     return;
   }
   refreshAfterChange();
+}
+
+/* ---------------------------------------------------------------- no internet */
+
+// Saves made while offline wait here (in this browser) and are sent when the connection is back.
+const PENDING_KEY = "pendingSaves";
+let flushing = false;
+
+function readPending() {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return []; }
+}
+function writePending(list) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch { /* storage full or blocked */ }
+  showPending();
+}
+function queuePending(payload) {
+  writePending([...readPending(), payload]);
+}
+
+function showPending() {
+  const n = readPending().length;
+  const box = $("pending-banner");
+  box.hidden = n === 0;
+  if (n) box.textContent = n === 1 ? "1 entry is waiting to be sent. It is safe on this phone."
+    : `${n} entries are waiting to be sent. They are safe on this phone.`;
+}
+function showOffline() {
+  $("offline-banner").hidden = navigator.onLine !== false;
+}
+
+/** Send the saved-while-offline entries, oldest first. Stops at the first sign the network is still down. */
+async function flushPending() {
+  if (flushing || navigator.onLine === false) return;
+  let list = readPending();
+  if (!list.length) return;
+  flushing = true;
+  let sent = 0;
+  try {
+    while (list.length) {
+      const payload = list[0];
+      try {
+        await api("POST", "/api/entries", payload);
+        sent += 1;
+      } catch (err) {
+        if (err.network) break;
+        const codes = (err.warnings || []).map((w) => w.code);
+        if (err.warnings && codes.includes("duplicate")) {
+          // The first try reached the server before the connection dropped: it is already saved.
+        } else if (err.warnings) {
+          try { await api("POST", "/api/entries", { ...payload, confirm: true }); sent += 1; }
+          catch (again) { if (again.network) break; }
+        }
+        // anything else cannot be saved as it is: drop it rather than block the rest
+      }
+      list = list.slice(1);
+      writePending(list);
+    }
+  } finally {
+    flushing = false;
+    showPending();
+  }
+  if (sent) {
+    toast(`${sent} saved ${sent === 1 ? "entry" : "entries"} sent ✓`, 3500);
+    refreshAfterChange();
+  }
 }
 
 /* ---------------------------------------------------------------- save warnings */
@@ -2005,6 +2085,12 @@ function init() {
   $("no-voice").hidden = voiceAvailable();
 
   showFirstHint();
+  showPending();
+  showOffline();
+  window.addEventListener("offline", showOffline);
+  window.addEventListener("online", () => { showOffline(); toast("Back online ✓", 2500); flushPending(); });
+  setInterval(flushPending, 20000);
+  flushPending();
   $("first-hint-close").addEventListener("click", hideFirstHint);
   $("mic-btn").addEventListener("click", onMicTap);
   $("type-form").addEventListener("submit", onTypeSubmit);

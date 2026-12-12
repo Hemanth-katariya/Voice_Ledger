@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f3d2e">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Voice Ledger">
   <title>Voice Ledger</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%99%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
@@ -15,6 +20,11 @@
       <h1 id="site-name">Voice Ledger</h1>
       <p id="today-date" class="date"></p>
     </header>
+
+    <div id="offline-banner" class="banner banner-warn" role="status" hidden>
+      No internet. Entries you save are kept on this phone and sent when it is back.
+    </div>
+    <div id="pending-banner" class="banner banner-info" role="status" hidden></div>
 
     <div id="load-error" class="banner banner-error" hidden>
       Could not load today's data. Check that the server is running, then refresh.

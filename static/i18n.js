@@ -449,6 +449,14 @@
   "hi": "Internet wapas aa gaya ✓",
   "te": "ఇంటర్నెట్ వచ్చింది ✓"
  },
+ "No internet. Entries you save are kept on this phone and sent when it is back.": {
+  "hi": "Internet nahi hai. Aap jo entries save karenge woh phone mein rakhi jaayengi aur internet aate hi bhej di jaayengi.",
+  "te": "ఇంటర్నెట్ లేదు. మీరు సేవ్ చేసిన ఎంట్రీలు ఫోన్‌లో ఉంటాయి, ఇంటర్నెట్ రాగానే పంపబడతాయి."
+ },
+ "Saved on this phone. It will be sent when the internet is back.": {
+  "hi": "Phone mein save ho gaya. Internet aate hi bhej diya jaayega.",
+  "te": "ఫోన్‌లో సేవ్ అయింది. ఇంటర్నెట్ రాగానే పంపబడుతుంది."
+ },
  "Advance": {
   "hi": "Advance",
   "te": "అడ్వాన్స్"
