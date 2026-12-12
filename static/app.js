@@ -1664,6 +1664,9 @@ async function loadSettings() {
       ["Sarvam (voice + understanding)", status.keys.sarvam],
       ["Gemini (backup understanding)", status.keys.gemini],
     ];
+    $("reset-btn").disabled = !status.demo_reset;
+    $("reset-off").hidden = Boolean(status.demo_reset);
+    $("reset-confirm").hidden = true;
     $("set-keys").replaceChildren(...keys.map(([name, set]) => {
       const li = el("li");
       li.append(el("span", set ? "yes" : "no", set ? "✓ " : "✗ "), document.createTextNode(`${name}: ${set ? "key set" : "key not set"}`));
@@ -1671,6 +1674,21 @@ async function loadSettings() {
     }));
   } catch (err) {
     toast(err.message, 4000);
+  }
+}
+
+async function resetDemo() {
+  $("reset-yes").disabled = true;
+  try {
+    await api("POST", "/api/demo/reset", { confirm: true });
+    forgetLastSaved();
+    $("reset-confirm").hidden = true;
+    toast("Demo data restored ✓", 3500);
+    refreshAfterChange();
+  } catch (err) {
+    toast(err.message, 5000);
+  } finally {
+    $("reset-yes").disabled = false;
   }
 }
 
@@ -1756,6 +1774,9 @@ function init() {
   $("btn-delete").addEventListener("click", showDeleteConfirm);
   $("btn-delete-no").addEventListener("click", () => { hideDeleteConfirm(); $("btn-delete").focus(); });
   $("btn-delete-yes").addEventListener("click", deleteTarget);
+  $("reset-btn").addEventListener("click", () => { $("reset-confirm").hidden = false; $("reset-no").focus(); });
+  $("reset-no").addEventListener("click", () => { $("reset-confirm").hidden = true; $("reset-btn").focus(); });
+  $("reset-yes").addEventListener("click", resetDemo);
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || $("card").hidden) return;
     if (!$("delete-confirm").hidden) hideDeleteConfirm();

@@ -221,6 +221,20 @@
       <button type="button" id="set-test-voice" class="btn btn-light">🔊 Test voice</button>
     </div>
 
+    <div class="settings-block settings-demo">
+      <span class="label">Demo only: reset the ledger</span>
+      <p class="note">Erases every entry, attendance record, worker and shop, then brings back the demo data. Use it between judges. Never on a site with real records.</p>
+      <p id="reset-off" class="note" hidden>Turned off on this server. Set <code>DEMO_RESET=on</code> in the server settings to use it.</p>
+      <button type="button" id="reset-btn" class="btn btn-danger-light">Reset to demo data</button>
+      <div id="reset-confirm" class="confirm-box" role="alertdialog" aria-labelledby="reset-q" hidden>
+        <p id="reset-q" class="confirm-q">Erase everything and restore the demo data?</p>
+        <div class="answer-actions">
+          <button type="button" id="reset-yes" class="btn btn-danger">Yes, reset</button>
+          <button type="button" id="reset-no" class="btn btn-light">Cancel</button>
+        </div>
+      </div>
+    </div>
+
     <div class="settings-block">
       <span class="label">AI keys</span>
       <ul id="set-keys" class="key-list"></ul>

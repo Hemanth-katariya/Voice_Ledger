@@ -12,6 +12,7 @@ services:
       SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-}
       SARVAM_CHAT_MODEL: ${SARVAM_CHAT_MODEL:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      DEMO_RESET: ${DEMO_RESET:-}
     volumes:
       - ledger-data:/data
     restart: unless-stopped

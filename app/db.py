@@ -148,9 +148,22 @@ def _is_empty(conn: sqlite3.Connection) -> bool:
     return True
 
 
-def _seed(conn: sqlite3.Connection) -> None:
+# Everything the ledger stores about the site. Settings (site name) are kept.
+LEDGER_TABLES = ("entry_history", "worker_attendance", "entries", "attendance", "workers", "vendors")
+
+
+def reset_demo(conn: sqlite3.Connection) -> None:
+    """Erase entries, attendance, workers and vendors, then re-create the demo data."""
+    existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    for table in LEDGER_TABLES:        # children first: entries point at workers and vendors
+        if table in existing:
+            conn.execute(f"DELETE FROM {table}")
+    _seed(conn, site_name(conn))
+
+
+def _seed(conn: sqlite3.Connection, site: str | None = None) -> None:
     """Demo data for today and yesterday so the home screen never opens empty."""
-    site = config.SITE_NAME
+    site = site or config.SITE_NAME
     now = now_ist()
     today = now.date().isoformat()
     yesterday = (now.date() - timedelta(days=1)).isoformat()

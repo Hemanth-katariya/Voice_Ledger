@@ -77,6 +77,7 @@ def status():
         "site_name": site,
         "today": db.today_str(),
         "keys": {"sarvam": sarvam, "gemini": gemini},  # true/false only, never the key
+        "demo_reset": config.DEMO_RESET,
         "modes": {
             "speech": "sarvam" if sarvam else "browser",
             "understanding": understanding,
@@ -354,6 +355,23 @@ def daily_summary(date: str | None = Query(default=None), lang: str = Query(defa
     with db.get_conn() as conn:
         text = summary.daily_summary(conn, day, lang)
     return {"date": day, "language": lang if lang in summary.L else "en", "text": text}
+
+
+class ResetIn(BaseModel):
+    confirm: bool = False
+
+
+@app.post("/api/demo/reset")
+def demo_reset(body: ResetIn):
+    """Demo only: erase the ledger and re-create the demo data. Off unless DEMO_RESET=on."""
+    if not config.DEMO_RESET:
+        raise HTTPException(status_code=403, detail="Reset is turned off on this server. "
+                            "Set DEMO_RESET=on in the server settings to allow it.")
+    if not body.confirm:
+        raise HTTPException(status_code=400, detail="Send confirm: true to reset the demo data.")
+    with db.get_conn() as conn:
+        db.reset_demo(conn)
+    return {"reset": True, "today": db.today_str()}
 
 
 class SettingsIn(BaseModel):

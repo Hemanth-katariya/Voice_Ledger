@@ -19,6 +19,9 @@ SARVAM_API_KEY = _key("SARVAM_API_KEY")
 GEMINI_API_KEY = _key("GEMINI_API_KEY")
 SITE_NAME = _text("SITE_NAME", "Demo Site")
 DB_PATH = _text("DB_PATH", "/data/ledger.db")
+# The "Reset to demo data" button erases the whole ledger, and the site has no login, so it is
+# off unless the owner turns it on with DEMO_RESET=on.
+DEMO_RESET = _text("DEMO_RESET", "").lower() in ("on", "1", "true", "yes")
 
 # Model names, checked against the Sarvam and Gemini docs on 30 Nov 2026.
 # Override them here if a provider renames or retires a model.
