@@ -139,7 +139,7 @@ const T_HINT = {
 function showFirstHint() {
   const seen = localStorage.getItem("hintSeen") === "yes";
   $("first-hint").hidden = seen;
-  if (!seen) $("first-hint-text").textContent = T_HINT[langCode(speechLang())];
+  if (!seen) $("first-hint-text").textContent = T_HINT[uiLang() !== "en" ? uiLang() : langCode(speechLang())];
 }
 function hideFirstHint() {
   try { localStorage.setItem("hintSeen", "yes"); } catch { /* ignore */ }
@@ -254,22 +254,23 @@ function formatTime(isoDateTime) {
 }
 
 function entryTitle(e) {
+  const unknown = tr("Unknown");
   switch (e.type) {
     case "advance":
-      return `Advance · ${e.person || "Unknown"}`;
+      return `${tr("Advance")} · ${e.person || unknown}`;
     case "wage":
-      return `Wages · ${e.person || "Unknown"}`;
+      return `${tr("Wages")} · ${e.person || unknown}`;
     case "shop_payment":
-      return `Paid to shop · ${e.vendor || "Unknown"}`;
+      return `${tr("Paid to shop")} · ${e.vendor || unknown}`;
     case "material": {
       const qty = e.quantity != null ? `${Number(e.quantity)} ${e.unit || ""}`.trim() + " " : "";
-      const what = `${qty}${e.item || "Material"}`;
+      const what = `${qty}${e.item || tr("Material")}`;
       return e.vendor ? `${cap(what)} · ${e.vendor}` : cap(what);
     }
     case "expense":
-      return cap(e.item) || CATEGORY_LABELS[e.category] || "Expense";
+      return cap(e.item) || tr(CATEGORY_LABELS[e.category]) || tr("Expense");
     case "cash_in":
-      return e.note ? `Cash received · ${e.note}` : "Cash received";
+      return e.note ? `${tr("Cash received")} · ${e.note}` : tr("Cash received");
     default:
       return cap(e.type);
   }
@@ -286,7 +287,7 @@ function entryRow(e) {
   const meta = el("span", "entry-meta");
   let amount;
   if (e.type === "attendance") {
-    main.append(el("span", "entry-title", `Attendance · ${cap(e.trade)}`));
+    main.append(el("span", "entry-title", `${tr("Attendance")} · ${cap(e.trade)}`));
     if (e.edits) meta.append(el("span", "badge badge-edited", "edited"));
     meta.append(document.createTextNode("Workers present"));
     amount = el("span", "entry-amount count", `${e.count} ${e.count === 1 ? "person" : "people"}`);
@@ -1261,7 +1262,7 @@ function shortDate(iso) {
 }
 
 function describeRow(e) {
-  if (e.type === "attendance") return `Attendance · ${e.count} ${e.trade} · ${shortDate(e.date)}`;
+  if (e.type === "attendance") return `${tr("Attendance")} · ${e.count} ${e.trade} · ${shortDate(e.date)}`;
   return `${entryTitle(e)} · ${rupees(e.amount)} · ${shortDate(e.date)}`;
 }
 
@@ -1915,6 +1916,7 @@ function setRadio(name, value) {
 async function loadSettings() {
   setRadio("speechlang", speechLang());
   setRadio("readback", readBackOn() ? "on" : "off");
+  setRadio("uilang", uiLang());
   setRadio("handsfree", handsFreeOn() ? "on" : "off");
   try {
     const [settings, status] = await Promise.all([api("GET", "/api/settings"), api("GET", "/api/status")]);
@@ -2071,6 +2073,11 @@ function init() {
   document.querySelectorAll('input[name="readback"]').forEach((r) => r.addEventListener("change", () => {
     localStorage.setItem("readBack", r.value);
     toast(r.value === "on" ? "Read-back on" : "Read-back off");
+  }));
+  document.querySelectorAll('input[name="uilang"]').forEach((r) => r.addEventListener("change", () => {
+    setUiLang(r.value);
+    showFirstHint();
+    refreshAfterChange();            // rows built by the app use the new language too
   }));
   document.querySelectorAll('input[name="handsfree"]').forEach((r) => r.addEventListener("change", () => {
     localStorage.setItem("handsFree", r.value);

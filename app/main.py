@@ -56,7 +56,7 @@ def _versioned(name: str) -> str:
 @app.get("/", include_in_schema=False, response_class=HTMLResponse)
 def home():
     page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    for name in ("app.js", "style.css"):
+    for name in ("i18n.js", "app.js", "style.css"):
         page = page.replace(f'"/static/{name}"', f'"{_versioned(name)}"')
     return HTMLResponse(page)
 

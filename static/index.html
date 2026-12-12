@@ -208,6 +208,15 @@
     </form>
 
     <div class="settings-block">
+      <span class="label" id="ui-label">Interface language</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="ui-label">
+        <label><input type="radio" name="uilang" value="en"><span>English</span></label>
+        <label><input type="radio" name="uilang" value="hi"><span>Hindi</span></label>
+        <label><input type="radio" name="uilang" value="te"><span>తెలుగు</span></label>
+      </div>
+    </div>
+
+    <div class="settings-block">
       <span class="label" id="lang-label">Speech language</span>
       <div class="segmented" role="radiogroup" aria-labelledby="lang-label">
         <label><input type="radio" name="speechlang" value="hi-IN"><span>Hindi</span></label>
@@ -393,6 +402,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="/static/i18n.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
