@@ -8,7 +8,7 @@ import json
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import db
+from . import db, reports
 from .names import clean_name, match_name
 
 TYPES = ("advance", "wage", "material", "expense", "shop_payment", "cash_in", "attendance")
@@ -318,8 +318,65 @@ def _rupees(n: int) -> str:
     return "₹" + inr(n)
 
 
-def save_warnings(conn: sqlite3.Connection, entry: dict) -> list[dict]:
-    """Things to double-check before saving a new entry. Empty list = fine to save."""
+# Rough price per unit when the site has not bought the item enough times to know its usual rate.
+DEFAULT_RATES = {
+    ("cement", "bag"): 400, ("brick", "piece"): 8, ("steel rod", "kg"): 70,
+    ("sand", "trolley"): 3000, ("stone chips", "trolley"): 3500,
+}
+RATE_FAR = 3          # more than 3 times, or less than a third of the usual rate, looks wrong
+MIN_PAST_BUYS = 2     # past purchases needed before the site's own history is trusted
+
+
+def usual_rate(conn: sqlite3.Connection, item: str, unit: str) -> float | None:
+    """What this item usually costs per unit: the middle of the site's past purchases if there
+    are enough of them, else a rough built-in price."""
+    rows = conn.execute(
+        "SELECT amount * 1.0 / quantity AS per FROM entries WHERE type = 'material' AND LOWER(item) = ? "
+        "AND LOWER(COALESCE(unit, '')) = ? AND quantity > 0 ORDER BY per", (item.lower(), unit.lower())
+    ).fetchall()
+    if len(rows) >= MIN_PAST_BUYS:
+        return rows[len(rows) // 2]["per"]
+    return DEFAULT_RATES.get((item.lower(), unit.lower()))
+
+
+def rate_warning(conn: sqlite3.Connection, entry: dict) -> dict | None:
+    """"10 bag cement 40000" is 4,000 a bag when cement usually costs about 400."""
+    item, unit, qty = entry.get("item"), entry.get("unit"), entry.get("quantity")
+    if entry["type"] != "material" or not (item and unit and qty and qty > 0):
+        return None
+    usual = usual_rate(conn, item, unit)
+    if not usual:
+        return None
+    per = entry["amount"] / qty
+    if per > usual * RATE_FAR:
+        code, word = "rate_high", "high"
+    elif per < usual / RATE_FAR:
+        code, word = "rate_low", "low"
+    else:
+        return None
+    data = {"item": item, "unit": unit, "per": int(round(per)), "usual": int(round(usual))}
+    return {"code": code, "data": data,
+            "message": f"{item.capitalize()} at {_rupees(data['per'])} a {unit} looks {word}. "
+                       f"It usually costs about {_rupees(data['usual'])}. Please check the amount."}
+
+
+def cash_warning(conn: sqlite3.Connection, entry: dict) -> dict | None:
+    """Paying more cash than there is in hand: probably cash received was not recorded."""
+    if entry["type"] == "cash_in" or entry["payment"] != "cash":
+        return None
+    in_hand = reports.cash_in_hand(conn, db.today_str())
+    if in_hand - entry["amount"] >= 0:
+        return None
+    left = max(in_hand, 0)
+    return {"code": "cash_low", "data": {"left": left},
+            "message": f"Only {_rupees(left)} cash in hand for this {_rupees(entry['amount'])} payment. "
+                       "Record the cash received first, or save anyway."}
+
+
+def save_warnings(conn: sqlite3.Connection, entry: dict, smart: bool = False) -> list[dict]:
+    """Things to double-check before saving a new entry. Empty list = fine to save.
+    smart=True also runs the price and cash checks; the app asks for them (checks: true),
+    so other clients of POST /api/entries keep the behaviour they had."""
     if entry["type"] == "attendance":
         return []
     warnings = []
@@ -329,6 +386,10 @@ def save_warnings(conn: sqlite3.Connection, entry: dict) -> list[dict]:
             "code": "large_amount",
             "message": f"{_rupees(amount)} is a large amount. Please check it is right.",
         })
+    for check in (rate_warning, cash_warning) if smart else ():
+        found = check(conn, entry)
+        if found:
+            warnings.append(found)
 
     # Same type, person (or shop) and amount saved in the last minute: probably said twice.
     person = match_name(entry["person"], load_people(conn, "workers")) if entry["person"] else None

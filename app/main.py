@@ -227,6 +227,7 @@ class EntryIn(BaseModel):
     language: str | None = None
     date: str | None = None
     confirm: bool = False   # true = the user saw the warnings and chose "Save anyway"
+    checks: bool = False    # true = also warn about an unusual price or not enough cash in hand
 
 
 @app.post("/api/entries", status_code=201)
@@ -234,12 +235,13 @@ def create_entry(body: EntryIn):
     data = body.model_dump()
     day = _check_date(data.pop("date"))
     confirmed = data.pop("confirm")
+    smart = data.pop("checks")
     try:
         entry = clean_entry(data)
     except EntryError as err:
         raise HTTPException(status_code=422, detail=str(err))
     with db.get_conn() as conn:
-        warnings = [] if confirmed else save_warnings(conn, entry)
+        warnings = [] if confirmed else save_warnings(conn, entry, smart)
         if warnings:
             # 409: not saved yet. The app shows these and offers "Save anyway".
             raise HTTPException(status_code=409, detail={

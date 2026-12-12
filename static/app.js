@@ -1467,7 +1467,7 @@ async function saveCard() {
       await saveEdit(entry);
     } else {
       const saved = await api("POST", "/api/entries", {
-        ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed,
+        ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed, checks: true,
       });
       rememberSaved(saved);
     }
@@ -1513,6 +1513,15 @@ const T_WARN = {
                   te: "ఇది పెద్ద మొత్తం, {amt} రూపాయలు." },
   duplicate: { hi: "Yahi entry abhi save hui thi.", en: "The same entry was just saved.",
                te: "ఇదే ఎంట్రీ ఇప్పుడే సేవ్ అయింది." },
+  rate_high: { hi: "{item} ka rate zyada lag raha hai: {per} rupaye {unit}, aam taur par {usual}.",
+    en: "The {item} rate looks high: {per} rupees a {unit}, usually about {usual}.",
+    te: "{item} రేటు ఎక్కువగా ఉంది: {unit}కు {per} రూపాయలు, సాధారణంగా {usual}." },
+  rate_low: { hi: "{item} ka rate kam lag raha hai: {per} rupaye {unit}, aam taur par {usual}.",
+    en: "The {item} rate looks low: {per} rupees a {unit}, usually about {usual}.",
+    te: "{item} రేటు తక్కువగా ఉంది: {unit}కు {per} రూపాయలు, సాధారణంగా {usual}." },
+  cash_low: { hi: "Haath mein itna cash nahi hai, sirf {left} rupaye hai. Pehle cash mila likh lijiye.",
+    en: "There is not enough cash in hand, only {left} rupees. Record the cash received first.",
+    te: "చేతిలో అంత క్యాష్ లేదు, {left} రూపాయలు మాత్రమే ఉంది. ముందు వచ్చిన క్యాష్ నమోదు చేయండి." },
   again: { hi: "Phir bhi save karoon?", en: "Save anyway?", te: "అయినా సేవ్ చేయనా?" },
 };
 
@@ -1535,7 +1544,8 @@ function clearWarnings() {
 async function confirmWarningByVoice(id, warnings, entry) {
   const lang = card.lang;
   const said = warnings
-    .map((w) => ((T_WARN[w.code] || {})[lang] || "").replace("{amt}", entry.amount))
+    .map((w) => ((T_WARN[w.code] || {})[lang] || "").replace(/\{(\w+)\}/g,
+      (_, k) => (k === "amt" ? entry.amount : (w.data || {})[k] ?? "")))
     .join(" ");
   const answer = await speakThenListen(`${said} ${T_WARN.again[lang]}`, id,
     "Listening… say haan (yes) or nahi (no)", PAUSE.yesno);
