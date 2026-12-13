@@ -56,5 +56,19 @@ class ShortDeliveryTest(unittest.TestCase):
         self.assertEqual((r["entries"][0]["amount"], r["entries"][0]["vendor"]), (3200, "Balaji Traders"))
 
 
+class BankWithdrawalTest(unittest.TestCase):
+    """"ATM se 10000 nikale": the notes go into the cash box, so cash in hand goes up."""
+
+    def test_withdrawal_is_cash_in_cash(self):
+        for s in ["ATM se 10000 nikale", "bank se 20000 nikale", "बैंक से 5000 निकाले"]:
+            with self.subTest(s=s):
+                e = parse(s, "hi")["entries"][0]
+                self.assertEqual((e["type"], e["payment"]), ("cash_in", "cash"))
+
+    def test_money_sent_by_bank_is_not_cash(self):
+        e = parse("malik ne bank transfer se 50000 bheje", "hi")["entries"][0]
+        self.assertEqual((e["type"], e["payment"]), ("cash_in", "upi"))
+
+
 if __name__ == "__main__":
     unittest.main()

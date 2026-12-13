@@ -1277,6 +1277,8 @@ def _parse_one(text: str, language: str | None = None,
     entry = _blank_entry(entry_type)
     entry["amount"] = _pick_amount(amounts)
     entry["payment"] = _payment(tokens)
+    if entry_type == "cash_in" and _any(tokens, L.BANK) and _any(tokens, L.WITHDRAW):
+        entry["payment"] = "cash"              # "ATM se 10000 nikale": the notes are now in the cash box
 
     if quantities:
         qty, unit = quantities[0]

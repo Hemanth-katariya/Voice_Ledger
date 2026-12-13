@@ -175,7 +175,7 @@ tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people
                and the off-script sentence bank (offscript_sentences.py, score_offscript.py)
 ```
 
-Run the tests (353 of them) inside the container:
+Run the tests (355 of them) inside the container:
 
 ```bash
 docker compose run --rm app python -m unittest discover -s tests
