@@ -461,21 +461,48 @@ function pickVoice(bcp) {
 function speak(text, lang) {
   return new Promise((resolve) => {
     if (!synth || !readBackOn() || !text) return resolve();
-    synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const bcp = LANG_BCP[langCode(lang)];
     // Roman Hindi sounds fine in an Indian English voice if no Hindi voice is installed.
     const voice = pickVoice(bcp) || (bcp === "hi-IN" ? pickVoice("en-IN") : null);
     if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = bcp; }
     u.rate = 0.95;
-    let done = false;
+    let done = false, timer = null;
     const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
-    // Chrome sometimes never fires "end", so never wait forever.
-    const timer = setTimeout(finish, 2500 + text.length * 110);
     u.onend = finish;
     u.onerror = finish;
-    synth.speak(u);
+    const start = () => {
+      // Chrome sometimes never fires "end", so never wait forever.
+      timer = setTimeout(finish, 2500 + text.length * 110);
+      synth.resume();               // Chrome can be left "paused", and then says nothing
+      synth.speak(u);
+    };
+    // Chrome on Android drops a sentence spoken straight after cancel(): stop, wait a moment, then speak.
+    stopSpeaking();
+    const wait = lastCancelAt + 150 - Date.now();
+    if (wait > 0) setTimeout(start, wait); else start();
   });
+}
+
+let lastCancelAt = 0;
+function stopSpeaking() {
+  if (synth && (synth.speaking || synth.pending)) {
+    synth.cancel();
+    lastCancelAt = Date.now();
+  }
+}
+
+/* Phones only let a page talk after a tap. Say nothing, quietly, on the first tap, so the
+   read-back that comes seconds later (after recording and the server) is allowed. */
+let speechUnlocked = false;
+function unlockSpeech() {
+  if (speechUnlocked || !synth || !readBackOn()) return;
+  speechUnlocked = true;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    synth.speak(u);
+  } catch { /* not supported: nothing to unlock */ }
 }
 
 /* ================================================================ listening */
@@ -699,7 +726,7 @@ let flow = 0;
 function newFlow() {
   flow += 1;
   stopListening();
-  if (synth) synth.cancel();
+  stopSpeaking();
   return flow;
 }
 const alive = (id) => id === flow;
@@ -2263,7 +2290,7 @@ function init() {
   flushPending();
   $("first-hint-close").addEventListener("click", hideFirstHint);
   $("card-when-today").addEventListener("click", () => { card.when = null; $("card-when").hidden = true; });
-  $("mic-btn").addEventListener("click", onMicTap);
+  $("mic-btn").addEventListener("click", () => { unlockSpeech(); onMicTap(); });
   $("type-form").addEventListener("submit", onTypeSubmit);
 
   $("f-type").addEventListener("change", () => { chooseType(currentType()); });
@@ -2283,6 +2310,7 @@ function init() {
   $("btn-save").addEventListener("click", saveCard);
   $("btn-cancel").addEventListener("click", closeCard);
   $("btn-fix").addEventListener("click", () => {
+    unlockSpeech();
     if (!voiceAvailable()) { showCardError("Voice works in Chrome. Edit the boxes instead."); return; }
     showCardError("");
     fixByVoice(newFlow());
