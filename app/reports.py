@@ -124,12 +124,18 @@ def settle(row: dict) -> dict:
 
 def worker_advances(conn: sqlite3.Connection, day: str) -> list[dict]:
     """Every worker with total advance so far, how many times, today's advance,
-    wages paid, days present, days worked, daily rate and the amount due."""
+    wages paid, days present, days worked, daily rate and the amount due.
+    total is what is still out with the worker: advances minus what he gave back
+    ("Ramesh ne 500 wapas kiye" is cash in linked to Ramesh)."""
     return [
         settle(dict(r)) for r in conn.execute(
             """
             SELECT w.id, w.name, w.trade,
-                   COALESCE(SUM(e.amount), 0) AS total,
+                   COALESCE(SUM(e.amount), 0)
+                     - (SELECT COALESCE(SUM(r.amount), 0) FROM entries r
+                         WHERE r.person_id = w.id AND r.type = 'cash_in') AS total,
+                   (SELECT COALESCE(SUM(r.amount), 0) FROM entries r
+                     WHERE r.person_id = w.id AND r.type = 'cash_in') AS returned,
                    COUNT(e.id) AS times,
                    COALESCE(SUM(CASE WHEN e.date = ? THEN e.amount END), 0) AS today,
                    MAX(e.date) AS last_date,

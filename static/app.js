@@ -61,12 +61,12 @@ const UNCLEAR = {
 };
 // "2 mason chale gaye": people left. Attendance counts who came, so ask for that.
 const LEFT = {
-  hi: { text: "Hazri mein aaye hue log likhte hain. Kitne aaye, woh boliye.",
-    examples: ["aaj 5 mason aaye", "aaj 3 helper aaye"] },
-  en: { text: "Attendance counts who came. Tell me how many came.",
-    examples: ["5 masons came today", "3 helpers came today"] },
-  te: { text: "హాజరులో వచ్చిన వాళ్ళనే రాస్తాము. ఎంత మంది వచ్చారో చెప్పండి.",
-    examples: ["ఈరోజు 5 మేస్త్రీలు వచ్చారు", "ఈరోజు 3 హెల్పర్లు వచ్చారు"] },
+  hi: { text: "Hazri mein aaye hue log likhte hain. Kitne aaye, woh boliye. Zyada likh diya ho to: 2 mason kam karo.",
+    examples: ["aaj 5 mason aaye", "2 mason kam karo"] },
+  en: { text: "Attendance counts who came. Tell me how many came. If too many are marked, say: reduce 2 masons.",
+    examples: ["5 masons came today", "reduce 2 masons"] },
+  te: { text: "హాజరులో వచ్చిన వాళ్ళనే రాస్తాము. ఎంత మంది వచ్చారో చెప్పండి. ఎక్కువ రాస్తే: 2 మేస్త్రీలు తగ్గించండి.",
+    examples: ["ఈరోజు 5 మేస్త్రీలు వచ్చారు", "2 మేస్త్రీలు తగ్గించండి"] },
 };
 // The sentence said it has not happened: "500 nahi diya", "500 dena hai".
 const NOT_DONE = {
@@ -362,6 +362,7 @@ function entryTitle(e) {
     case "expense":
       return cap(e.item) || tr(CATEGORY_LABELS[e.category]) || tr("Expense");
     case "cash_in":
+      if (e.person) return `${tr("Advance returned")} · ${e.person}`;   // takes it off his advance
       return e.note ? `${tr("Cash received")} · ${e.note}` : tr("Cash received");
     default:
       return cap(e.type);
@@ -1224,7 +1225,11 @@ function applyTypeVisibility() {
   }
   if (type === "attendance" && !$("att-rows").children.length) addAttendanceRow();
   $("f-vendor-label").textContent = type === "shop_payment" ? "Paid to shop" : "From shop";
-  $("f-person-label").textContent = type === "wage" ? "Wages paid to" : "Given to";
+  $("f-person-label").textContent = type === "wage" ? "Wages paid to"
+    : type === "cash_in" ? "Advance returned by (worker)" : "Given to";
+  $("f-person").placeholder = type === "cash_in" ? tr("Leave empty if not a worker") : tr("Worker name");
+  // "2 mason kam karo": only an attendance card can take people off.
+  $("card-reduce").hidden = !(card.reduce && type === "attendance");
   // Wages and shop payments are never udhaar: paying a shop clears udhaar.
   const noCredit = type === "wage" || type === "shop_payment";
   const credit = form().querySelector('input[name="payment"][value="credit"]');
@@ -1253,6 +1258,7 @@ function fillForm(entry) {
   // What the app understood, before the munshi changes anything: a corrected spelling is learned from it.
   card.parsed = { person: entry.person || null, vendor: entry.vendor || null, item: entry.item || null };
   card.askType = (entry.missing || []).includes("type");
+  card.reduce = Boolean(entry.reduce);                    // "2 mason kam karo"
   card.saveId = newSaveId();
   $("amount-calc").textContent = entry.calc || "";      // "10 bag × ₹350 = ₹3,500"
   $("amount-calc").hidden = !entry.calc;
@@ -1286,6 +1292,7 @@ function readForm() {
     payment: getPayment(),
     note: card.note,
     attendance: null,
+    reduce: type === "attendance" && Boolean(card.reduce),
   };
   if (type === "attendance") {
     entry.attendance = [...$("att-rows").children]
@@ -1493,8 +1500,9 @@ function readbackText(e, lang) {
       case "shop_payment": return `Paid ${amt} rupees to ${e.vendor}${pay}, to clear udhaar.`;
       case "material": return `${qty}${e.item || "material"}${e.vendor ? " from " + e.vendor : ""} for ${amt} rupees${pay}.`;
       case "expense": return `${e.item || CATEGORY_LABELS[e.category] || "Expense"} ${amt} rupees${pay}.`;
-      case "cash_in": return `Received ${amt} rupees${pay ? pay : " cash"}.`;
-      default: return `Today ${rows} present.`;
+      case "cash_in": return e.person ? `${e.person} gave back ${amt} rupees${pay}.`
+        : `Received ${amt} rupees${pay ? pay : " cash"}.`;
+      default: return e.reduce ? `Take ${rows} off the attendance.` : `Today ${rows} present.`;
     }
   }
   if (lang === "te") {
@@ -1505,8 +1513,8 @@ function readbackText(e, lang) {
       case "shop_payment": return `${e.vendor} కి ${amt} రూపాయలు బాకీ చెల్లింపు${pay}.`;
       case "material": return `${qty}${e.item || ""}${e.vendor ? ", " + e.vendor + " నుండి" : ""}, ${amt} రూపాయలు${pay}.`;
       case "expense": return `${e.item || CATEGORY_LABELS[e.category] || ""} ${amt} రూపాయలు${pay}.`;
-      case "cash_in": return `${amt} రూపాయలు వచ్చాయి.`;
-      default: return `ఈరోజు ${rows} వచ్చారు.`;
+      case "cash_in": return e.person ? `${e.person} ${amt} రూపాయలు తిరిగి ఇచ్చారు.` : `${amt} రూపాయలు వచ్చాయి.`;
+      default: return e.reduce ? `హాజరు నుండి ${rows} తగ్గించాలి.` : `ఈరోజు ${rows} వచ్చారు.`;
     }
   }
   const pay = { upi: " UPI se", credit: " udhaar" }[e.payment] || "";
@@ -1519,8 +1527,9 @@ function readbackText(e, lang) {
       return `${qty}${item}${e.vendor ? ", " + e.vendor + " se" : ""}, ${amt} rupaye${pay}.`;
     }
     case "expense": return `${e.item || CATEGORY_HI[e.category] || "kharcha"} ${amt} rupaye${pay}.`;
-    case "cash_in": return `${amt} rupaye${pay || " cash"} mila.`;
-    default: return `Aaj ${rows} aaye.`;
+    case "cash_in": return e.person ? `${e.person} ne ${amt} rupaye wapas diye${pay}.`
+      : `${amt} rupaye${pay || " cash"} mila.`;
+    default: return e.reduce ? `Hazri se ${rows} kam karna hai.` : `Aaj ${rows} aaye.`;
   }
 }
 
@@ -1755,7 +1764,7 @@ async function saveCard() {
       card.queued = false;
       toast("Saved on this phone. It will be sent when the internet is back.", 4500);
     } else {
-      toast(entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
+      toast(entry.reduce ? "Attendance reduced ✓" : entry.type === "attendance" ? "Attendance saved ✓" : "Saved ✓");
     }
     refreshAfterChange();
     if (queue.length) return openNextQueued(queue, voice, heard, lang);
@@ -2069,7 +2078,8 @@ const daysText = (n) => `${Number(n)} ${Number(n) === 1 ? "day" : "days"}`;
 /** One worker on the People screen: days, rate, what is still to pay, and a box to set the rate. */
 function workerItem(w) {
   const today = w.advance_today ? `Today ${rupees(w.advance_today)} · ` : "";
-  const wages = w.total_wages ? `Wages ${rupees(w.total_wages)} · ` : "";
+  const wages = (w.total_wages ? `Wages ${rupees(w.total_wages)} · ` : "") +
+    (w.advance_returned ? `Gave back ${rupees(w.advance_returned)} · ` : "");
   const hasRate = Boolean(w.daily_rate);
   let row;
   if (hasRate) {

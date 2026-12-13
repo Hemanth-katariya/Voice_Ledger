@@ -322,6 +322,7 @@ class EntryIn(BaseModel):
     payment: str | None = None
     note: str | None = None
     attendance: list[AttendanceRow] | None = None
+    reduce: bool = False    # attendance only: take these counts off the day ("2 mason kam karo")
     spoken_text: str | None = None
     language: str | None = None
     date: str | None = None
@@ -353,7 +354,10 @@ def create_entry(body: EntryIn):
             # 409: not saved yet. The app shows these and offers "Save anyway".
             raise HTTPException(status_code=409, detail={
                 "message": " ".join(w["message"] for w in warnings), "warnings": warnings})
-        saved = save_entry(conn, entry, day)
+        try:
+            saved = save_entry(conn, entry, day)
+        except EntryError as err:            # "2 mason kam karo" with only 1 mason marked
+            raise HTTPException(status_code=422, detail=str(err))
         learn_from_correction(conn, saved, heard_as)
         if save_id:
             finish_save(conn, save_id, saved)
@@ -500,6 +504,7 @@ def workers():
         rows = reports.worker_advances(conn, db.today_str())
     return [
         {"id": r["id"], "name": r["name"], "trade": r["trade"], "total_advance": r["total"],
+         "advance_returned": r["returned"],
          "advance_today": r["today"], "advances": r["times"], "last_advance": r["last_date"],
          "total_wages": r["wages"], "days_present": r["days_present"],
          "daily_rate": r["daily_rate"], "days_worked": r["days_worked"],

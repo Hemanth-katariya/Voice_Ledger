@@ -80,6 +80,7 @@ def clean_entry(data: dict) -> dict:
         if not rows:
             raise EntryError("Add at least one trade with how many people came.")
         out["attendance"] = rows
+        out["reduce"] = bool(data.get("reduce"))   # "2 mason kam karo": take these off the day
         return out
 
     amount = _number(data.get("amount"))
@@ -116,7 +117,8 @@ def clean_entry(data: dict) -> dict:
         raise EntryError("Who got the wages? Add the person's name.")
     if entry_type == "shop_payment" and not out["vendor"]:
         raise EntryError("Which shop was paid? Add the shop's name.")
-    if entry_type not in PERSON_TYPES:
+    # Cash in may name a worker: advance he gave back ("Ramesh ne 500 wapas kiye").
+    if entry_type not in PERSON_TYPES + ("cash_in",):
         out["person"] = None
     if entry_type not in VENDOR_TYPES:
         out["vendor"] = None
@@ -231,12 +233,57 @@ def fetch_entry(conn: sqlite3.Connection, entry_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def _person_id(conn: sqlite3.Connection, entry: dict) -> int | None:
+    """The worker an entry is about. Advances and wages add a new worker if the name is new.
+    Cash in only links a worker already saved: "sir se 20000 mila" must not create a worker "Sir"."""
+    if not entry["person"]:
+        return None
+    if entry["type"] == "cash_in":
+        match = match_name(entry["person"], load_people(conn, "workers"))
+        return match["id"] if match else None
+    return _find_or_create(conn, "workers", entry["person"])
+
+
+def reduce_attendance(conn: sqlite3.Connection, entry: dict, day: str) -> dict:
+    """"2 mason kam karo": take the counts off that day's rows for each trade, newest row first.
+    A row that reaches 0 is deleted. Each change is kept in the history, like an edit by hand.
+    Raises EntryError, changing nothing, if fewer were marked than asked to take off."""
+    for row in entry["attendance"]:
+        have = conn.execute("SELECT COALESCE(SUM(count), 0) FROM attendance WHERE date = ? AND trade = ?",
+                            (day, row["trade"])).fetchone()[0]
+        if have < row["count"]:
+            marked = f"only {have} {row['trade']}" if have else f"no {row['trade']}"
+            raise EntryError(f"There is {marked} marked for this day, so {row['count']} cannot be taken off.")
+    after = []
+    for row in entry["attendance"]:
+        left = row["count"]
+        for old in conn.execute("SELECT * FROM attendance WHERE date = ? AND trade = ? ORDER BY id DESC",
+                                (day, row["trade"])).fetchall():
+            if not left:
+                break
+            old = dict(old)
+            take = min(left, old["count"])
+            left -= take
+            if take == old["count"]:
+                record_history(conn, old["id"], "delete", old, source="attendance")
+                conn.execute("DELETE FROM attendance WHERE id = ?", (old["id"],))
+            else:
+                record_history(conn, old["id"], "edit", old, source="attendance")
+                conn.execute("UPDATE attendance SET count = ? WHERE id = ?", (old["count"] - take, old["id"]))
+        total = conn.execute("SELECT COALESCE(SUM(count), 0) FROM attendance WHERE date = ? AND trade = ?",
+                             (day, row["trade"])).fetchone()[0]
+        after.append({"trade": row["trade"], "count": total, "removed": row["count"]})
+    return {"type": "attendance", "date": day, "reduced": True, "attendance": after}
+
+
 def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -> dict:
     """Insert a cleaned entry. Returns the saved row (or attendance rows)."""
     now = db.now_ist()
     day = date or now.date().isoformat()
     site = db.site_name(conn)
 
+    if entry["type"] == "attendance" and entry.get("reduce"):
+        return reduce_attendance(conn, entry, day)
     if entry["type"] == "attendance":
         saved = []
         for row in entry["attendance"]:
@@ -247,7 +294,7 @@ def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -
             saved.append({"id": row_id, "date": day, "trade": row["trade"], "count": row["count"]})
         return {"type": "attendance", "date": day, "attendance": saved}
 
-    person_id = _find_or_create(conn, "workers", entry["person"]) if entry["person"] else None
+    person_id = _person_id(conn, entry)
     vendor_id = _find_or_create(conn, "vendors", entry["vendor"]) if entry["vendor"] else None
     entry_id = conn.execute(
         """
@@ -269,7 +316,7 @@ def update_entry(conn: sqlite3.Connection, entry_id: int, entry: dict, date: str
         raise EntryError("A money entry cannot be turned into attendance. Delete it and add attendance instead.")
     if not conn.execute("SELECT 1 FROM entries WHERE id = ?", (entry_id,)).fetchone():
         return None
-    person_id = _find_or_create(conn, "workers", entry["person"]) if entry["person"] else None
+    person_id = _person_id(conn, entry)
     vendor_id = _find_or_create(conn, "vendors", entry["vendor"]) if entry["vendor"] else None
     conn.execute(
         """
@@ -530,6 +577,8 @@ def save_warnings(conn: sqlite3.Connection, entry: dict, smart: bool = False, da
     smart=True also runs the price and cash checks; the app asks for them (checks: true),
     so other clients of POST /api/entries keep the behaviour they had."""
     if entry["type"] == "attendance":
+        if entry.get("reduce"):
+            return []                           # reduce_attendance checks there are enough to take off
         found = attendance_warning(conn, entry, day or db.today_str()) if smart else None
         return [found] if found else []
     warnings = []

@@ -493,6 +493,22 @@
   "hi": "Cash mila",
   "te": "క్యాష్ వచ్చింది"
  },
+ "Advance returned": {
+  "hi": "Advance wapas",
+  "te": "అడ్వాన్స్ తిరిగి వచ్చింది"
+ },
+ "Advance returned by (worker)": {
+  "hi": "Advance kisne wapas kiya (worker)",
+  "te": "అడ్వాన్స్ తిరిగి ఇచ్చిన వారు (కూలీ)"
+ },
+ "Leave empty if not a worker": {
+  "hi": "Worker nahi hai to khaali chhodiye",
+  "te": "కూలీ కాకపోతే ఖాళీగా వదలండి"
+ },
+ "➖ These will be taken off this day's attendance.": {
+  "hi": "➖ Yeh is din ki hazri se kam honge.",
+  "te": "➖ ఇవి ఈ రోజు హాజరు నుండి తగ్గుతాయి."
+ },
  "Unknown": {
   "hi": "Pata nahi",
   "te": "తెలియదు"

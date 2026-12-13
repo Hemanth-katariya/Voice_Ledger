@@ -1197,6 +1197,28 @@ def read_answer(text: str, language: str | None = None, workers: list[dict] | No
     return {"amount": amount, "name": name, "payment": payment, "type": kind, "language": lang}
 
 
+def _merge_counts(counts) -> list[dict]:
+    """[("mason", 2), ("mason", 1), ("helper", 4)] -> mason 3, helper 4."""
+    merged: dict[str, int] = {}
+    for trade, count in counts:
+        merged[trade] = merged.get(trade, 0) + int(round(count))
+    return [{"trade": t, "count": c} for t, c in merged.items()]
+
+
+def _reduces(tokens: list[Token]) -> bool:
+    """"2 mason kam karo", "hazri se 2 helper ghatao", "reduce 2 mason": lower today's count.
+    Not "kam se kam 5 mason aaye", which means "at least 5"."""
+    for i, t in enumerate(tokens):
+        if t.key in L.REDUCE:
+            return True
+        if t.key in L.SHORT:
+            at_least = ((i + 2 < len(tokens) and tokens[i + 1].key in L.SE and tokens[i + 2].key in L.SHORT)
+                        or (i >= 2 and tokens[i - 1].key in L.SE and tokens[i - 2].key in L.SHORT))
+            if not at_least:
+                return True
+    return False
+
+
 def _parse_one(text: str, language: str | None = None,
                workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
     """Parse one sentence as a single entry or a question."""
@@ -1219,15 +1241,21 @@ def _parse_one(text: str, language: str | None = None,
     counts = [(trade, count) for trade, count in counts if int(round(count)) > 0]   # "0 mason" is nobody
     happened = _happened(tokens, all_spans)
     if counts and (has_attendance_word or not amounts):
+        if _reduces(tokens):
+            if _any(tokens, L.NOT) or _any(tokens, L.DONT):
+                return _result("unclear", lang)      # "2 mason kam mat karo": nothing to do
+            entry = _blank_entry("attendance")       # "2 mason kam karo": take 2 off today's masons
+            entry["attendance"] = _merge_counts(counts)
+            entry["payment"] = None
+            entry["reduce"] = True
+            # Final: an AI would read this as "2 mason came" and add them instead.
+            return {**_result("entries", lang, entries=[entry]), "final": True}
         if _any(tokens, L.LEFT):
             return {**_result("unclear", lang), "reason": "left"}       # "2 mason chale gaye"
         if happened == "no":
             return {**_result("unclear", lang), "reason": "not_done"}   # "5 mason nahi aaye", "aayenge"
         entry = _blank_entry("attendance")
-        merged: dict[str, int] = {}
-        for trade, count in counts:
-            merged[trade] = merged.get(trade, 0) + int(round(count))
-        entry["attendance"] = [{"trade": t, "count": c} for t, c in merged.items()]
+        entry["attendance"] = _merge_counts(counts)
         entry["payment"] = None
         result = _result("entries", lang, entries=[entry])
         return {**result, "unsure": True} if happened == "unsure" else result
@@ -1260,6 +1288,7 @@ def _parse_one(text: str, language: str | None = None,
         elif before_ne and _any(tokens, L.GAVE):
             giver = before_ne                  # "sir ne 20000 bheje": money came to the site
     unsure = happened == "unsure"
+    returned_by_worker = False
     if _any(tokens, L.RETURNED) and amounts:
         back_from = _name_near(tokens, L.NE) or _name_near(tokens, L.SE, L.EN_VENDOR)
         if back_from and not _name_near(tokens, ko) and not _any(tokens, L.ITEM_OF):
@@ -1320,13 +1349,18 @@ def _parse_one(text: str, language: str | None = None,
             match = match_name(source, workers or []) if _any(tokens, L.RETURNED) else None
             entry["note"] = f"Returned by {match['name'] if match else source}" \
                 if _any(tokens, L.RETURNED) else f"From {source}"
+            if match:
+                # "Ramesh ne 500 wapas kiye": a saved worker gave advance back. Linking him
+                # takes it off his advance total; cash in hand goes up as for any cash in.
+                entry["person"] = match["name"]
+                returned_by_worker = True
 
     each, each_unit = _price_each(tokens, spans, quantities)
     if each and (entry_type == "material" or (entry_type == "expense" and quantities)):
         _apply_price_each(entry, amounts, quantities, each_unit)
     elif each and (quantities or counts or entry_type in ("advance", "wage")):
         unsure = True
-    final = False
+    final = returned_by_worker       # an AI would drop the worker and leave plain cash in
     if entry["amount"] is not None:
         if _two_choices(tokens, spans):
             entry["amount"], final = None, True          # "500 ya 600": ask, do not pick

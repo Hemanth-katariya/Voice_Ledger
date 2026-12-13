@@ -342,7 +342,7 @@
           <p id="amount-calc" class="note" hidden></p>
         </div>
 
-        <div class="field" data-for="advance wage" data-field="person">
+        <div class="field" data-for="advance wage cash_in" data-field="person">
           <label for="f-person" id="f-person-label">Given to</label>
           <input id="f-person" name="person" type="text" placeholder="Worker name">
         </div>
@@ -408,6 +408,7 @@
         <span>📅 This will be saved on yesterday's date.</span>
         <button type="button" id="card-when-today" class="btn btn-light">Use today</button>
       </div>
+      <p id="card-reduce" class="banner banner-warn" hidden>➖ These will be taken off this day's attendance.</p>
       <div id="card-warn" class="banner banner-warn" role="alert" hidden></div>
       <div id="card-history" class="history" hidden>
         <p class="history-title">Earlier versions</p>

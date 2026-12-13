@@ -349,6 +349,12 @@ MISHEARD_TRADES = {
 # "2 mason chale gaye": they left. Not attendance; the app asks how many came.
 LEFT_WORDS = ["chale", "chala", "chali", "chalegaye", "चले", "चला", "चली", "left", "went",
               "వెళ్ళిపోయారు", "వెళ్లిపోయారు", "vellipoyaru", "vellaru", "వెళ్ళారు", "వెళ్లారు"]
+# "2 mason kam karo", "hazri se 2 helper ghatao": lower a count already marked today.
+# SHORT_WORDS ("kam", "less") also say this when a head count is in the sentence.
+REDUCE_WORDS = ["ghata", "ghatao", "ghatado", "ghatana", "ghatai", "घटा", "घटाओ", "घटाना", "घटाइए",
+                "reduce", "minus", "subtract", "remove", "తగ్గించు", "తగ్గించండి", "tagginchu",
+                "tagginchandi", "takkuva", "thakkuva"]
+DONT_WORDS = ["mat", "मत", "dont", "వద్దు", "vaddu"]     # "kam mat karo": do not reduce
 ATTENDANCE_WORDS = ["aaye", "aae", "aye", "aaya", "aya", "hazir", "haazir", "hajir",
                     "present", "came", "aayi", "aai", "aayee", "ayi",
                     "आए", "आये", "आया", "आई", "आयी", "हाजिर", "हाज़िर",
@@ -634,6 +640,8 @@ TRADE_OF = _rev(TRADES)
 MISHEARD_TRADE_OF = _rev(MISHEARD_TRADES)
 LEFT = _set(LEFT_WORDS)
 SHORT = _set(SHORT_WORDS)
+REDUCE = _set(REDUCE_WORDS)
+DONT = _set(DONT_WORDS)
 ATTENDANCE = _set(ATTENDANCE_WORDS)
 UPI = _set(PAYMENT_UPI)
 CREDIT = _set(PAYMENT_CREDIT)
@@ -722,7 +730,7 @@ ALL_KEYWORDS = (
     | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | WAGE | SETTLE | RECEIVED | GOT | MONEY
     | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
-    | SHORT | LEFT | frozenset(MISHEARD_TRADE_OF)
+    | SHORT | LEFT | REDUCE | frozenset(MISHEARD_TRADE_OF)
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
     | BANK | WITHDRAW | OR | NOT | TO_GIVE | LATER | RETURNED | EACH | PRICE | PER_BEFORE
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
