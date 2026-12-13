@@ -778,8 +778,22 @@ def _is_question(text: str, tokens: list[Token], has_amount: bool) -> bool:
     if (not has_amount and _any(tokens, L.TOPIC_SPEND)
             and (_any(tokens, L.YESTERDAY) or _any(tokens, L.WEEK))):
         return True                              # "kal ka kharcha", "pichle hafte ka kharcha"
+    if (not has_amount and (_any(tokens, L.HAZRI) or _any(tokens, L.HISAAB))
+            and (_any(tokens, L.YESTERDAY) or _any(tokens, L.WEEK) or _any(tokens, L.TODAY)
+                 or _date_day(tokens))
+            and not _has_count(tokens)):
+        return True                              # "kal ki hazri", "is hafte ka hisaab"
     weak = "?" in text or any(t.key in L.QUESTION_WEAK for t in tokens)
     return weak and not has_amount
+
+
+def _has_count(tokens: list[Token]) -> bool:
+    """A number that is not a date: "aaj ki hazri 5 mason" records, "12 tarikh ki hazri" asks."""
+    for i, t in enumerate(tokens):
+        is_date = i + 1 < len(tokens) and tokens[i + 1].key in L.DATE_WORD
+        if (_NUMBER_RE.match(t.key) or t.key in L.NUM_SMALL) and not is_date:
+            return True
+    return False
 
 
 def _known_name_in(tokens: list[Token], records) -> str | None:
@@ -838,8 +852,8 @@ def _parse_question(tokens: list[Token], workers, vendors) -> dict:
     if (question["topic"] in ("spend_item", "top_spend") and not question.get("day")
             and _any(tokens, L.TODAY)):
         question["day"] = "today"                # "aaj cement pe kitna": today, not all time
-    if question["topic"] == "help" and question.get("day"):
-        question["topic"] = "spend_today"        # "kal kitna", "12 tarikh ko kitna"
+    if question["topic"] == "help" and (question.get("day") or _any(tokens, L.HISAAB)):
+        question["topic"] = "spend_today"        # "kal kitna", "12 tarikh ko kitna", "aaj ka hisaab"
     return question
 
 

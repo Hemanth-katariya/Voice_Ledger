@@ -335,7 +335,7 @@ TRADES = {
     "helper": ["helper", "helpers", "हेल्पर", "హెల్పర్", "హెల్పర్లు"],
     "beldar": ["beldar", "beldaar", "बेलदार"],
     "labour": ["mazdoor", "majdoor", "mazdur", "labour", "labor", "labourer", "labourers",
-               "coolie", "kooli", "मजदूर", "कुली", "కూలీ", "కూలీలు",
+               "coolie", "kooli", "labours", "labors", "लेबर्स", "मजदूर", "कुली", "కూలీ", "కూలీలు",
                "लेबर", "లేబర్"],
     "carpenter": ["carpenter", "carpenters", "badhai", "barhai", "बढ़ई", "कारपेंटर", "వడ్రంగి"],
     "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది",
@@ -427,7 +427,8 @@ QUESTION_WORDS_WEAK = ["kya", "batao", "bataiye", "bolo", "what", "tell",
 
 TOPIC_DUE_WORDS = ["baaki", "baki", "udhaar", "udhar", "dena", "due", "owe", "owed", "want", "wants", "payable",
                    "pending", "बाकी", "उधार", "देना", "బాకీ", "ఇవ్వాలి"]
-TOPIC_ATTENDANCE_WORDS = ["hazri", "haziri", "attendance", "हाजिरी", "హాజరు"]
+TOPIC_ATTENDANCE_WORDS = ["hazri", "haziri", "haajri", "hajri", "haazri", "attendance",
+                          "हाजिरी", "हाज़िरी", "हाजरी", "हाज़री", "हाजिरि", "హాజరు"]
 TOPIC_SPEND_WORDS = ["kharcha", "kharch", "kharche", "spent", "spend", "spending",
                      "expense", "expenses", "खर्च", "खर्चा", "खर्चे", "ఖర్చు", "ఖర్చయింది", "ఖర్చైంది", "ఖర్చయ్యింది",
                      "ఖర్చవుతుంది", "ఖర్చయ్యాయి"]
@@ -661,7 +662,9 @@ TE_UNITS = frozenset(norm(w) for n in range(1, 10) for g in (TELUGU_NUMBERS, TEL
 QUESTION = _set(QUESTION_WORDS)
 QUESTION_WEAK = _set(QUESTION_WORDS_WEAK)
 TOPIC_DUE = _set(TOPIC_DUE_WORDS)
-TOPIC_ATTENDANCE = _set(TOPIC_ATTENDANCE_WORDS, ATTENDANCE_WORDS) | frozenset(TRADE_OF)
+HAZRI = _set(TOPIC_ATTENDANCE_WORDS)
+# "how many attended": the topic only. "5 labours attended" is still an entry.
+TOPIC_ATTENDANCE = _set(TOPIC_ATTENDANCE_WORDS, ["attended", "attend"], ATTENDANCE_WORDS) | frozenset(TRADE_OF)
 TOPIC_SPEND = _set(TOPIC_SPEND_WORDS)
 TOPIC_CASH = _set(TOPIC_CASH_WORDS)
 YESTERDAY = _set(YESTERDAY_WORDS)

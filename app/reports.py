@@ -85,13 +85,26 @@ def named_present(conn: sqlite3.Connection, day: str) -> int:
     return conn.execute("SELECT COUNT(*) FROM worker_attendance WHERE date = ?", (day,)).fetchone()[0]
 
 
-def attendance_by_trade(conn: sqlite3.Connection, day: str) -> list[dict]:
+def attendance_by_trade(conn: sqlite3.Connection, day: str, end: str | None = None) -> list[dict]:
+    """Head counts per trade for one day, or summed over day..end (worker-days)."""
     return [
         {"trade": r["trade"], "count": r["count"]}
         for r in conn.execute(
             "SELECT trade, SUM(count) AS count FROM attendance "
-            "WHERE date = ? GROUP BY trade ORDER BY count DESC, trade",
-            (day,),
+            "WHERE date BETWEEN ? AND ? GROUP BY trade ORDER BY count DESC, trade",
+            (day, end or day),
+        )
+    ]
+
+
+def attendance_by_day(conn: sqlite3.Connection, start: str, end: str) -> list[dict]:
+    """Head count on each day that has attendance, oldest first."""
+    return [
+        {"date": r["date"], "count": r["count"]}
+        for r in conn.execute(
+            "SELECT date, SUM(count) AS count FROM attendance "
+            "WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date",
+            (start, end),
         )
     ]
 

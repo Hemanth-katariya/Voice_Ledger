@@ -38,6 +38,7 @@ DAY = {
     "te": {"today": "ఈరోజు", "yesterday": "నిన్న", "week": "ఈ వారం"},
 }
 DATE_FORMAT = {"hi": "{d} {m} ko", "en": "on {d} {m}", "te": "{d} {m} న"}
+DAY_COUNT_FORMAT = {"hi": "{d} {m} ko {n}", "en": "{n} on {d} {m}", "te": "{d} {m} న {n}"}
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 ALL_TIME = {"hi": "ab tak", "en": "so far", "te": "ఇప్పటివరకు"}
 
@@ -144,6 +145,17 @@ T = {
         "hi": "{Day} {n} log aaye: {list}.",
         "en": "{n} workers came {day}: {list}.",
         "te": "{Day} {n} మంది వచ్చారు: {list}.",
+    },
+    # A week: worker-days, so 15 on Monday and 5 on Tuesday is 20 (the same person counts each day)
+    "att_week": {
+        "hi": "{Day} kul {n} haaziri lagi: {days}.",
+        "en": "{n} worker-days {day}: {days}.",
+        "te": "{Day} మొత్తం {n} హాజర్లు: {days}.",
+    },
+    "att_trades": {
+        "hi": " Kaam ke hisaab se: {list}.",
+        "en": " By trade: {list}.",
+        "te": " పని ప్రకారం: {list}.",
     },
     "att_none": {
         "hi": "{Day} ki haazri abhi nahi likhi gayi.",
@@ -285,7 +297,8 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
     which, start, end, dw = _period(question, lang, today, text)
     if which == "bad_date":
         return _out(topic, _say("bad_date", lang))
-    # Attendance and the one-day totals look at a single day; a week means today for those.
+    # Single-day answers use `day`. Attendance has its own week answer below; cash in hand
+    # is a running balance, so a week means today for it.
     day = end if which != "week" else today
 
     if topic == "spend_item":
@@ -393,6 +406,20 @@ def answer(conn: sqlite3.Connection, question: dict, lang: str, today: str, text
         return _out(topic, _say(key, lang, name=row["name"], n=inr(row["owed"])),
                     name=row["name"], found=True, owed=row["owed"], bought=row["bought"],
                     paid=row["paid"])
+
+    if topic == "attendance_today" and which == "week":
+        trades = reports.attendance_by_trade(conn, start, end)
+        per_day = reports.attendance_by_day(conn, start, end)
+        total = sum(d["count"] for d in per_day)
+        if not total:
+            return _out(topic, _say("att_none", lang, **dw), start=start, end=end, total=0,
+                        by_trade=[], by_day=[])
+        days = ", ".join(DAY_COUNT_FORMAT[lang].format(
+            d=int(d["date"][8:]), m=MONTHS[int(d["date"][5:7]) - 1], n=d["count"]) for d in per_day)
+        text_out = _say("att_week", lang, n=total, days=days, **dw)
+        if len(trades) > 1:
+            text_out += _say("att_trades", lang, list=", ".join(f"{t['count']} {t['trade']}" for t in trades))
+        return _out(topic, text_out, start=start, end=end, total=total, by_trade=trades, by_day=per_day)
 
     if topic == "attendance_today":
         trades = reports.attendance_by_trade(conn, day)
