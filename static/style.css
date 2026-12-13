@@ -542,3 +542,6 @@ body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* On a phone two columns cut the names to "Mat...": one per line instead. */
+@media (max-width: 519px) { .split-legend { grid-template-columns: 1fr; } }

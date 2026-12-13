@@ -1,4 +1,4 @@
-/* Voice Ledger landing page: hero animation, "try a sentence" box, menu. No outside code. */
+/* Voice Ledger landing page: hero video, "try a sentence" box, menu. No outside code. */
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -30,68 +30,10 @@
     }
   }).catch(() => { /* offline: links still work */ });
 
-  /* ------------------------------------------------------------ hero phone */
-  const DEMOS = [
-    { said: "Ramesh ko 500 advance diya", icon: "🤝", type: "Advance",
-      fields: [["To", "Ramesh"], ["Amount", "₹500"], ["Paid by", "Cash"]],
-      read: "“Ramesh ko 500 rupaye advance. Save karoon?”", spent: 500, cash: -500 },
-    { said: "Balaji se 3 bag cement pandrah sau mein udhaar", icon: "🧱", type: "Material",
-      fields: [["Item", "3 bag cement"], ["Shop", "Balaji Traders"], ["Amount", "₹1,500"], ["Paid by", "Udhaar"]],
-      read: "“3 bag cement, Balaji Traders se, 1500 rupaye udhaar.”", spent: 1500, cash: 0 },
-    { said: "aaj 5 mason aur 8 helper aaye", icon: "👷", type: "Attendance",
-      fields: [["Mason", "5"], ["Helper", "8"]],
-      read: "“Aaj 5 mason, 8 helper aaye.”", spent: 0, cash: 0 },
-    { said: "రమేష్ కు 500 అడ్వాన్స్", icon: "🤝", type: "Advance",
-      fields: [["To", "Ramesh"], ["Amount", "₹500"], ["Paid by", "Cash"]],
-      read: "“రమేష్ కి 500 రూపాయలు అడ్వాన్స్.”", spent: 500, cash: -500 },
-  ];
-  const state = { spent: 4320, cash: 15680 };
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-  function showDemo(d) {
-    $("demo-icon").textContent = d.icon;
-    $("demo-type").textContent = d.type;
-    $("demo-readback").textContent = "🔊 " + d.read;
-    $("demo-fields").replaceChildren(...d.fields.flatMap(([k, v]) => [el("dt", null, k), el("dd", null, v)]));
-  }
-
-  async function bump(id, value) {
-    const b = $(id);
-    b.textContent = inr(value);
-    b.classList.add("bump");
-    await sleep(700);
-    b.classList.remove("bump");
-  }
-
-  async function heroLoop() {
-    const card = $("demo-card"), bubble = $("demo-bubble"), said = $("demo-said");
-    if (reduced) {                       // a still picture instead of a film
-      showDemo(DEMOS[0]);
-      said.textContent = DEMOS[0].said;
-      card.classList.add("show", "read", "saved");
-      return;
-    }
-    for (let i = 0; ; i = (i + 1) % DEMOS.length) {
-      const d = DEMOS[i];
-      card.className = "ph-card";
-      said.textContent = "";
-      bubble.classList.add("listening");
-      await sleep(500);
-      for (const ch of d.said) { said.textContent += ch; await sleep(42); }
-      bubble.classList.remove("listening");
-      await sleep(350);
-      showDemo(d);
-      card.classList.add("show");
-      await sleep(900);
-      card.classList.add("read");
-      await sleep(1600);
-      card.classList.add("saved");
-      if (d.spent) { state.spent += d.spent; bump("demo-spent", state.spent); }
-      if (d.cash) { state.cash += d.cash; bump("demo-cash", state.cash); }
-      await sleep(2200);
-    }
-  }
-  heroLoop();
+  /* ------------------------------------------------------------ hero phone video */
+  const video = $("demo-video");
+  if (reduced) { video.removeAttribute("autoplay"); video.pause(); video.controls = true; }
+  else video.play().catch(() => { video.controls = true; });   // autoplay blocked: show a play button
 
   /* ------------------------------------------------------------ try a sentence */
   const TYPE = {

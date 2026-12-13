@@ -60,29 +60,13 @@
           </ul>
         </div>
 
-        <!-- Animated phone: a sentence becomes an entry -->
-        <div class="phone-stage" aria-hidden="true">
+        <!-- The real app, screen-recorded. Replace /static/demo.webm to change the video. -->
+        <div class="phone-stage">
           <div class="phone">
-            <div class="phone-notch"></div>
-            <div class="phone-screen">
-              <div class="ph-top">
-                <span class="ph-site">Green Valley Site</span>
-                <span class="ph-date">Today</span>
-              </div>
-              <div class="ph-tiles">
-                <div class="ph-tile"><small>Spent today</small><b id="demo-spent">₹4,320</b></div>
-                <div class="ph-tile"><small>Cash in hand</small><b id="demo-cash">₹15,680</b></div>
-              </div>
-              <div class="ph-bubble" id="demo-bubble">
-                <span class="ph-mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span>
-                <span id="demo-said"></span><span class="caret"></span>
-              </div>
-              <div class="ph-card" id="demo-card">
-                <div class="ph-card-head"><span id="demo-icon">🤝</span> <b id="demo-type">Advance</b></div>
-                <dl class="ph-fields" id="demo-fields"></dl>
-                <div class="ph-readback" id="demo-readback">🔊 “Ramesh ko 500 rupaye advance. Save karoon?”</div>
-                <div class="ph-save" id="demo-save">Haan → Saved ✓</div>
-              </div>
+            <div class="phone-notch" aria-hidden="true"></div>
+            <div class="phone-screen phone-video">
+              <video id="demo-video" src="/static/demo.webm" poster="/static/poster.jpg" autoplay muted loop playsinline
+                     aria-label="Screen recording of Voice Ledger: an advance is entered, confirmed and saved, then today's spending is asked"></video>
             </div>
           </div>
           <div class="float-chip chip-a">🎙 हिंदी · తెలుగు · English</div>
