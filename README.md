@@ -6,6 +6,12 @@ Built for the Scaler x Wispr Flow **"India Runs on Voice"** hackathon (theme: Li
 
 **Live demo:** https://65-2-57-111.sslip.io (open in Chrome). The link opens the product page, which has a box to try a sentence without signing in. **Open the app** asks for the site PIN. The live server uses Sarvam for speech and, when the rules are unsure, for understanding.
 
+![Voice Ledger product page](docs/images/landing.jpg)
+
+| Today | Confirm before saving | Workers and shops |
+|---|---|---|
+| <img src="docs/images/home.jpg" width="260" alt="Home screen with totals and a big mic button"> | <img src="docs/images/confirm.jpg" width="260" alt="Confirm card for a cement purchase on credit"> | <img src="docs/images/people.jpg" width="260" alt="People screen with advances and dues"> |
+
 ## A two-minute demo
 
 1. **Speak an entry** (Hindi, Telugu, English or a mix): *"Ramesh ko 500 advance diya"*. Watch the card fill, hear it read back, say *"haan"*.
@@ -24,6 +30,54 @@ Why voice wins here: the munshi's hands are dusty, the sun is bright, he speaks 
 On most small and mid-size building sites, the munshi keeps the day's money in a pocket diary: advances to workers, cement and sand bought on credit, tractor hire, chai, cash received from the owner. Entries are written late, from memory, in mixed languages, and the owner only sees a total at the end of the week, if at all. Typing into an accounting app on a phone, in the sun, with dusty hands, does not happen.
 
 Voice Ledger lets the munshi speak each payment the moment it happens, the way they would say it to a person, and keeps a clean, searchable ledger with live totals: spent today, cash in hand, workers present, and how much is owed to each shop.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Phone["Phone browser"]
+        MIC["Mic or typing box"]
+        CARD["Confirm card<br/>read aloud"]
+        UI["Today, Ledger, People,<br/>WhatsApp summary"]
+    end
+    subgraph Server["One Docker container: FastAPI"]
+        SEC["Security<br/>PIN, roles, rate limits, headers"]
+        RULES["Rule parser<br/>Hindi, Telugu, English"]
+        CHECK["Cross-check and validation"]
+        DB[("SQLite<br/>ledger, history, activity log")]
+    end
+    subgraph AI["Optional AI services"]
+        STT["Sarvam speech to text"]
+        LLM["Sarvam chat, then Gemini"]
+    end
+    MIC --> SEC
+    SEC -. audio .-> STT
+    STT --> RULES
+    SEC --> RULES
+    RULES -- sure --> CHECK
+    RULES -. unsure .-> LLM
+    LLM -.-> CHECK
+    CHECK --> CARD
+    CARD -- "haan / Save" --> DB
+    DB --> UI
+```
+
+### How one sentence becomes an entry
+
+```mermaid
+sequenceDiagram
+    actor M as Munshi
+    participant P as Phone
+    participant S as Server
+    M->>P: "Ramesh ko 500 advance diya"
+    P->>S: text or audio
+    S->>S: rules read it, AI only if unsure
+    S-->>P: advance, 500, Ramesh, cash
+    P->>M: card, "Save karoon?"
+    M->>P: "haan"
+    P->>S: save
+    S-->>P: saved, totals updated
+```
 
 ## Run it
 
