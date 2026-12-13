@@ -1152,6 +1152,37 @@ def parse(text: str, language: str | None = None,
     return result
 
 
+def read_answer(text: str, language: str | None = None, workers: list[dict] | None = None,
+                vendors: list[dict] | None = None, want_name: bool = False) -> dict:
+    """A short spoken answer on the confirm card: "paanch sau", "nahi, 600 tha", "Suresh ko",
+    "mazdoori", "UPI se". Reads only what was said, so the card changes just those boxes.
+    Rules only: instant, and no AI call for a two-word answer.
+    want_name: the app asked for a name, so a bare name ("Suresh") counts too."""
+    tokens = tokenize((text or "").strip())
+    lang = detect_language(text, tokens, language)
+    spans = _drop_corrected(tokens, find_numbers(tokens, lang))     # "600 nahi 500" -> 500
+    amounts, _, _ = _classify_spans(tokens, spans)                  # "5 bag" is not 5 rupees
+    amount = _pick_amount(amounts)
+
+    name = _name_near(tokens, L.KO | L.SE, L.EN_PERSON | L.EN_VENDOR)
+    if not name:
+        name = _known_name_in(tokens, (workers or []) + (vendors or []))
+    if not name and want_name and not spans:
+        words = [t for t in tokens if t.key not in L.HONORIFIC and t.key not in L.NOT]
+        if 0 < len(words) <= 4 and all(_is_name_token(t.key) for t in words):
+            name = clean_name(" ".join(_display(t.raw) for t in words)) or None
+    if name:
+        match = match_name(name, (workers or []) + (vendors or []))
+        name = match["name"] if match else name
+
+    said = _without_denied(tokens)
+    payment = ("upi" if _by_bank(said) else "credit" if _any(said, L.CREDIT)
+               else "cash" if _any(said, L.CASH_SAID) else None)
+    wage, advance = _any(said, L.WAGE), _any(said, L.ADVANCE)
+    kind = "wage" if wage and not advance else "advance" if advance and not wage else None
+    return {"amount": amount, "name": name, "payment": payment, "type": kind, "language": lang}
+
+
 def _parse_one(text: str, language: str | None = None,
                workers: list[dict] | None = None, vendors: list[dict] | None = None) -> dict:
     """Parse one sentence as a single entry or a question."""

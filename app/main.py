@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, answers, auth, config, db, export, reports, summary
+from . import ai, answers, auth, config, db, export, parser, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
@@ -226,6 +226,23 @@ def parse_sentence(body: ParseIn, request: Request):
     client = auth.client_id(request)
     return ai.smart_parse(text, body.language, workers, vendors, item_aliases,
                           allow_ai=lambda: auth.ai_allowed(client))
+
+
+class AnswerIn(BaseModel):
+    text: str = ""
+    language: str | None = None
+    want_name: bool = False
+
+
+@app.post("/api/answer")
+def read_short_answer(body: AnswerIn):
+    """A short answer on the confirm card ("paanch sau", "nahi, 600 tha", "Suresh ko"):
+    only the boxes it names. Rules only, no AI call."""
+    text = body.text.strip()[:200]
+    with db.get_conn() as conn:
+        workers = load_people(conn, "workers")
+        vendors = load_people(conn, "vendors")
+    return parser.read_answer(text, body.language, workers, vendors, body.want_name)
 
 
 class QuestionIn(BaseModel):

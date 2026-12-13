@@ -18,10 +18,12 @@ const T = {
   yesterday: { hi: "Kal ki entry.", en: "Yesterday's entry.", te: "నిన్నటి ఎంట్రీ." },
   saved: { hi: "Save ho gaya.", en: "Saved.", te: "సేవ్ అయింది." },
   fix: {
-    hi: "Theek hai. Poori entry dobara boliye.",
-    en: "Okay. Please say the full entry again.",
-    te: "సరే. మళ్ళీ పూర్తిగా చెప్పండి.",
+    hi: "Kya badalna hai? Sahi rakam ya naam boliye.",
+    en: "What should I change? Say the right amount or name.",
+    te: "ఏమి మార్చాలి? సరైన మొత్తం లేదా పేరు చెప్పండి.",
   },
+  unclear: { hi: "Samjha nahi. Save karoon? Haan ya nahi?", en: "Sorry, I missed that. Save it? Yes or no?",
+    te: "అర్థం కాలేదు. సేవ్ చేయనా? అవును లేదా కాదు?" },
   ask: {
     amount: { hi: "Kitne rupaye?", en: "How much?", te: "ఎంత రూపాయలు?" },
     person: { hi: "Kisko diya?", en: "Who was it given to?", te: "ఎవరికి ఇచ్చారు?" },
@@ -160,11 +162,18 @@ function buzz() {
   try { if (navigator.vibrate) navigator.vibrate(60); } catch { /* not supported */ }
 }
 
-const YES_WORDS = ["haan", "han", "haa", "ha", "hanji", "yes", "yeah", "yep", "save", "theek", "thik",
-  "ok", "okay", "sahi", "karo", "kar", "हाँ", "हां", "हा", "हाँजी", "ठीक", "सेव", "ओके", "सही", "करो", "कर",
-  "సరే", "అవును", "ఓకే", "సేవ్", "చేయి"];
+const YES_WORDS = ["haan", "han", "haa", "ha", "haanji", "hanji", "haanje",
+  "yes", "yeah", "yea", "yep", "yup", "yas", "yess", "sure", "right", "correct", "done", "save", "theek", "thik",
+  "ok", "okay", "okey", "sahi", "karo", "kar", "accha", "acha", "achha", "chalega", "bilkul", "pakka",
+  "हाँ", "हां", "हा", "हाँजी", "हांजी", "हान", "हन", "ठीक", "सेव", "ओके", "सही",
+  "करो", "कर", "अच्छा", "चलेगा", "बिल्कुल", "बिलकुल", "पक्का", "यस", "डन",
+  "సరే", "అవును", "ఔను", "హా", "హాఁ", "ఓకే", "సేవ్", "చేయి", "చెయ్యి", "చెయ్", "కరెక్ట్", "యస్"];
+// Telugu adds respect endings ("అవునండి", "సరేనండి"): match the start of these words.
+const YES_STEMS = ["అవున", "సరే", "ఔన", "చేయ", "చెయ్య", "సేవ్"];
+// Only a yes when said on their own: "ji", "hmm". ("Ramesh ji ko 600" is not a yes.)
+const SHORT_YES = ["ji", "jee", "जी", "hmm", "hm", "hmmm", "हम्म", "हम", "हूं", "हूँ", "हं", "ఆ", "ఆఁ"];
 const NO_WORDS = ["nahi", "nahin", "nai", "na", "no", "nope", "galat", "wrong", "mat",
-  "नहीं", "नही", "नहि", "ना", "गलत", "मत", "కాదు", "వద్దు", "లేదు", "తప్పు"];
+  "नहीं", "नही", "नहि", "ना", "गलत", "मत", "కాదు", "వద్దు", "లేదు", "తప్పు", "చేయకు", "చెయ్యకు"];
 const CANCEL_WORDS = ["cancel", "rehne", "chhodo", "chodo", "रद्द", "कैंसल", "छोड़ो", "रहने", "రద్దు"];
 
 const MIC_ERRORS = {
@@ -557,8 +566,11 @@ async function listenSarvam(onInterim, pauseMs) {
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
         const rms = Math.sqrt(sum / buf.length);
-        if (samples < 4) { noise = Math.max(noise, rms); samples++; }      // first 0.4 s: room noise
-        else if (rms > Math.max(0.02, noise * 2.5)) {
+        // First 0.4 s: learn the room noise from the quietest moment, so a quick
+        // "haan" said straight away is heard as speech, not taken as the noise level.
+        const learning = samples < 4;
+        if (learning) { noise = samples === 0 ? rms : Math.min(noise, rms); noise = Math.min(Math.max(noise, 0.008), 0.04); samples++; }
+        if (rms > (learning ? 0.03 : Math.max(0.02, noise * 2.5))) {
           if (!heardVoice && onInterim) onInterim("Listening… (hearing you)");
           heardVoice = true;
           lastVoice = now;
@@ -692,13 +704,21 @@ function newFlow() {
 }
 const alive = (id) => id === flow;
 
+/** "yes", "no", "cancel", or null. A yes that also has a number ("haan, 600") is not a plain
+    yes: it returns null so the caller can treat it as a correction. */
 function yesNo(text) {
-  const t = " " + String(text || "").toLowerCase().replace(/[.,!?।]/g, " ") + " ";
-  const has = (words) => words.some((w) => t.includes(" " + w + " "));
+  const t = String(text || "").normalize("NFC").toLowerCase().replace(/[.,!?।॥"'“”‘’\-:;()]/g, " ");
+  const words = t.split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const has = (list) => words.some((w) => list.includes(w));
   if (has(CANCEL_WORDS)) return "cancel";
-  if (has(NO_WORDS)) return "no";
-  if (has(YES_WORDS)) return "yes";
-  return null;
+  const yes = words.some((w) => YES_WORDS.includes(w) || YES_STEMS.some((s) => w.startsWith(s)))
+    || (words.length <= 2 && words.every((w) => SHORT_YES.includes(w) || YES_WORDS.includes(w)));
+  // "haan na", "theek hai na": a "na" at the end is a tag, not a no.
+  const no = words.filter((w) => NO_WORDS.includes(w) && !(yes && (w === "na" || w === "ना")));
+  if (no.length) return "no";
+  if (yes && /\d/.test(t)) return null;
+  return yes ? "yes" : null;
 }
 
 /* ================================================================ answers to questions */
@@ -1482,12 +1502,9 @@ async function fillFieldFromSpeech(field, answer) {
     if (type) chooseType(type);
     return;
   }
-  let value = null;
-  try {
-    const result = await parseText(answer);
-    const entry = result.entries && result.entries[0];
-    if (entry && entry[field] != null) value = entry[field];
-  } catch { /* fall back below */ }
+  // "paanch sau", "ఆరు వందలు", "Suresh ko": read on the server by the same rules.
+  const a = await readAnswer(answer, field !== "amount");
+  let value = a ? (field === "amount" ? a.amount : a.name) : null;
 
   if (field === "amount") {
     if (value == null) {
@@ -1533,42 +1550,99 @@ async function runVoiceConfirm(id) {
 async function confirmByVoice(id) {
   const prompt = (card.when ? T.yesterday[card.lang] + " " : "") + readbackText(readForm(), card.lang)
     + " " + T.savePrompt[card.lang];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const answer = await speakThenListen(
-      attempt === 0 ? prompt : T.savePrompt[card.lang], id, "Listening… say haan (yes) or nahi (no)",
-      PAUSE.yesno);
+  let next = prompt;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const answer = await speakThenListen(next, id, "Listening… say haan (yes) or nahi (no)", PAUSE.yesno);
     if (!alive(id) || answer === null) return;
     const said = yesNo(answer);
     if (said === "yes") return saveCard();
-    if (said === "no") return fixByVoice(id);
     if (said === "cancel") return closeCard();
-    if (answer) { setPill(`Heard "${answer}". Tap Save, or Fix by voice.`); return; }
+    if (answer) {
+      // "Nahi, 600 tha" or "Suresh ko": change just that, then read it back again.
+      const fixed = await applyCorrection(answer);
+      if (!alive(id)) return;
+      if (fixed) return runVoiceConfirm(id);
+      if (said === "no") return fixByVoice(id);
+      next = T.unclear[card.lang];          // heard something, not a yes or no: ask again
+    } else {
+      next = T.savePrompt[card.lang];       // heard nothing: ask again
+    }
   }
-  setPill("Tap Save when ready.");
+  setPill("Didn't catch a yes. Tap Save, or Fix by voice to change something.");
+}
+
+/**
+ * A spoken correction on the card. A full sentence ("Suresh ko 600 advance") replaces the
+ * card; a part ("600", "nahi 600 tha", "mazdoori", "UPI se", "Suresh ko 600") changes only
+ * that box. Returns true if something changed.
+ */
+async function applyCorrection(answer) {
+  const now = readForm();
+  const kind = now.type;
+  const wantsName = ["advance", "wage", "material", "shop_payment"].includes(kind);
+  const a = await readAnswer(answer, false);
+  let changed = false;
+  if (a) {
+    if (a.amount > 0 && a.amount !== now.amount) {
+      $("f-amount").value = String(a.amount);
+      $("amount-calc").hidden = true;           // the sum shown no longer matches
+      changed = true;
+    }
+    if (a.type && a.type !== kind && (kind === "advance" || kind === "wage")) { chooseType(a.type); changed = true; }
+    if (a.payment && a.payment !== now.payment) { setPayment(a.payment); changed = true; }
+    if (a.name && wantsName) {
+      const box = kind === "advance" || kind === "wage" ? "f-person" : "f-vendor";
+      if (a.name !== $(box).value.trim()) { $(box).value = a.name; changed = true; }
+    }
+  }
+  if (!changed) {
+    // Not a part: maybe a whole new entry ("nahi, 5 bag cement 1200 ka").
+    let result = null;
+    try { result = await parseText(answer); } catch { result = null; }
+    const e = result && result.kind === "entries" && result.entries.length === 1 && result.entries[0];
+    if (e && e.amount != null && (e.person || e.vendor || e.item || e.type === "attendance")) {
+      card.heard = answer;
+      card.lang = langCode(result.language);
+      $("card-heard").textContent = answer;
+      fillForm(e);
+      return true;
+    }
+  }
+  if (changed) {
+    if (card.confirmed) clearWarnings();     // changed: check again on save
+    refreshMissing();
+  }
+  return changed;
+}
+
+/** Amount, name, type and payment from a short answer. Rules on the server, no AI call. */
+async function readAnswer(text, wantName) {
+  try {
+    return await api("POST", "/api/answer", { text, language: card.lang, want_name: Boolean(wantName) });
+  } catch {
+    return null;
+  }
 }
 
 async function fixByVoice(id) {
-  const answer = await speakThenListen(T.fix[card.lang], id, "Listening… say the full entry again");
-  if (!alive(id) || answer === null) return;
-  if (!answer) { setPill("Didn't hear anything. Tap Fix by voice to try again."); return; }
-  let result;
-  try {
-    result = await parseText(answer);
-  } catch (err) {
-    setPill(err.message);
-    return;
+  let next = T.fix[card.lang];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answer = await speakThenListen(next, id, "Listening… say what to change, like 600 or Suresh");
+    if (!alive(id) || answer === null) return;
+    next = T.fix[card.lang];
+    if (!answer) continue;
+    const said = yesNo(answer);
+    if (said === "yes") return saveCard();   // nothing to change after all
+    if (said === "cancel") return closeCard();
+    const fixed = await applyCorrection(answer);
+    if (!alive(id)) return;
+    if (fixed) {
+      if (voiceFlowOn()) return runVoiceConfirm(id);
+      setPill("");
+      return;
+    }
   }
-  if (!alive(id)) return;
-  if (result.kind !== "entries" || !result.entries.length) {
-    setPill("Didn't understand that. Edit the boxes, or tap Fix by voice.");
-    return;
-  }
-  card.heard = answer;
-  card.lang = langCode(result.language);
-  $("card-heard").textContent = answer;
-  fillForm(result.entries[0]);
-  if (voiceFlowOn()) await runVoiceConfirm(id);
-  else setPill("");
+  setPill("Didn't understand that. Edit the boxes, or tap Fix by voice.");
 }
 
 /* ---------------------------------------------------------------- save */
@@ -1764,13 +1838,22 @@ async function confirmWarningByVoice(id, warnings, entry) {
     .map((w) => ((T_WARN[w.code] || {})[lang] || "").replace(/\{(\w+)\}/g,
       (_, k) => (k === "amt" ? entry.amount : (w.data || {})[k] ?? "")))
     .join(" ");
-  const answer = await speakThenListen(`${said} ${T_WARN.again[lang]}`, id,
-    "Listening… say haan (yes) or nahi (no)", PAUSE.yesno);
-  if (!alive(id) || answer === null) return;
-  const reply = yesNo(answer);
-  if (reply === "yes") return saveCard();
-  if (reply === "cancel") return closeCard();
-  setPill(reply === "no" ? "Not saved. Fix the boxes, or tap Save anyway." : "Tap Save anyway, or fix the boxes.");
+  let next = `${said} ${T_WARN.again[lang]}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const answer = await speakThenListen(next, id, "Listening… say haan (yes) or nahi (no)", PAUSE.yesno);
+    if (!alive(id) || answer === null) return;
+    const reply = yesNo(answer);
+    if (reply === "yes") return saveCard();
+    if (reply === "cancel") return closeCard();
+    if (answer && await applyCorrection(answer)) {   // "nahi, 5000" fixes the amount instead
+      if (!alive(id)) return;
+      return runVoiceConfirm(id);
+    }
+    if (!alive(id)) return;
+    if (reply === "no") return fixByVoice(id);
+    next = T_WARN.again[lang];
+  }
+  setPill("Tap Save anyway, or fix the boxes.");
 }
 
 /** After saving one entry of a multi-entry sentence, show the next one. */
