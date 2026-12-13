@@ -540,3 +540,31 @@ body.sheet-open { overflow: hidden; }
   padding: 0 12px;
 }
 #pin-input:focus-visible { outline: 4px solid #1f4fbf; outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- product name */
+.top .product { font-size: 30px; }
+.top .tagline { margin: 2px 0 8px; font-size: 18px; font-weight: 600; }
+.home-main { display: flex; flex-direction: column; gap: 18px; }
+@media (max-width: 519px) { .top .tagline { display: none; } .top .date { margin-top: 6px; } }
+
+/* ---------------------------------------------------------------- laptop and projector */
+@media (min-width: 900px) {
+  .app { max-width: 1120px; padding: 24px; }
+  .view:not(#view-home) { width: 100%; max-width: 640px; margin: 0 auto; }
+  #view-home {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+    column-gap: 24px;
+  }
+  #view-home > * { grid-column: 1 / -1; }
+  #view-home > .home-main { grid-column: 1; }
+  #view-home > .entries { grid-column: 2; }
+  .home-main .tiles { grid-template-columns: repeat(3, 1fr); }
+  .home-main .tile:last-child { grid-column: auto; }
+  .home-main .mic { width: 160px; height: 160px; }
+  .home-main .mic svg { width: 76px; height: 76px; }
+  .home-main .nav { grid-template-columns: repeat(4, 1fr); }
+}
+#site-name:not(:empty) + #today-date::before { content: " \00b7  "; white-space: pre; }

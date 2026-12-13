@@ -413,6 +413,10 @@
   "hi": "Sun raha hoon…",
   "te": "వింటున్నాను…"
  },
+ "Speak your site expenses in Hindi, Telugu or English": {
+  "hi": "Site ka kharcha Hindi, Telugu ya English mein boliye",
+  "te": "సైట్ ఖర్చులు హిందీ, తెలుగు లేదా ఇంగ్లీష్‌లో చెప్పండి"
+ },
  "Understanding…": {
   "hi": "Samajh raha hoon…",
   "te": "అర్థం చేసుకుంటున్నాను…"

@@ -28,8 +28,9 @@
   <div class="app">
    <main id="view-home" class="view">
     <header class="top">
-      <h1 id="site-name">Voice Ledger</h1>
-      <p id="today-date" class="date"></p>
+      <h1 class="product">Voice Ledger</h1>
+      <p class="tagline">Speak your site expenses in Hindi, Telugu or English</p>
+      <p class="date"><span id="site-name"></span><span id="today-date"></span></p>
     </header>
 
     <div id="offline-banner" class="banner banner-warn" role="status" hidden>
@@ -41,6 +42,7 @@
       Could not load today's data. Check that the server is running, then refresh.
     </div>
 
+    <div class="home-main">
     <section class="tiles" aria-label="Today at a glance">
       <div class="tile">
         <span class="tile-label">Spent today</span>
@@ -102,6 +104,7 @@
       <button type="button" class="nav-btn" data-screen="Daily summary">Daily summary</button>
       <button type="button" class="nav-btn" data-screen="Settings">Settings</button>
     </nav>
+    </div>
 
     <section class="entries" aria-labelledby="entries-title">
       <h2 id="entries-title">Today's entries</h2>
