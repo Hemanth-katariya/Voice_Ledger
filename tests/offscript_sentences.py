@@ -503,3 +503,18 @@ one(C, "Rameshko 2 hazard mazdoori", "wage", 2000, lang="en", person="Ramesh")
 one(C, "sir se 20 hazard mila", "cash_in", 20000, lang="en")
 one(C, "Lakshmi co teen so dia", "advance", 300, lang="en", person="Lakshmi", missing=["type"])
 one(C, "cement 3 bag 1200 so", "material", 1200, lang="en", item="cement", quantity=3, missing=["vendor"])
+
+# ---------------------------------------------------------------- head counts and material counts
+C = "counts"
+for text, lang, rows in [
+    ("ఇవాళ ఇద్దరు వర్కర్స్ వచ్చారు", "te-IN", [("worker", 2)]),
+    ("ఈరోజు ఇద్దరు కూలీలు వచ్చారు", "te-IN", [("labour", 2)]),
+    ("ఈరోజు ముగ్గురు మేస్త్రీలు నలుగురు హెల్పర్లు వచ్చారు", "te-IN", [("mason", 3), ("helper", 4)]),
+    ("aaj 7 aadmi aaye", None, [("worker", 7)]),
+    ("आज दो लेबर आए", None, [("labour", 2)]),
+]:
+    add(C, text, lang=lang,
+        entries=[entry("attendance", attendance=[{"trade": t, "count": n} for t, n in rows])])
+one(C, "10 సిమెంట్ బస్తాలు తెచ్చాం 3500", "material", 3500, lang="te-IN", item="cement", quantity=10, unit="bag")
+one(C, "రెండు లారీల కంకర 12000", "material", 12000, lang="te-IN", item="stone chips", quantity=2, unit="truck")
+one(C, "bought 500 bricks for 4000", "material", 4000, item="brick", quantity=500, unit="piece")

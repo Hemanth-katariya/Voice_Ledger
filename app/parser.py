@@ -68,7 +68,23 @@ def tokenize(text: str) -> list[Token]:
                     raw, key = suffix, suffix
                     break
         tokens.append(Token(raw=raw, key=key))
-    return _english_ear(tokens)
+    return _people_counts(_english_ear(tokens))
+
+
+def _people_counts(tokens: list[Token]) -> list[Token]:
+    """"ఇద్దరు వచ్చారు" -> "2 మంది వచ్చారు"; "ఇద్దరు హెల్పర్లు" -> "2 హెల్పర్లు"."""
+    out: list[Token] = []
+    for i, t in enumerate(tokens):
+        if t.key not in L.PEOPLE_NUM:
+            out.append(t)
+            continue
+        number = str(L.PEOPLE_NUM[t.key])
+        out.append(Token(raw=number, key=number))
+        nxt = tokens[i + 1].key if i + 1 < len(tokens) else None
+        if not nxt or _find(nxt, L.TRADE_OF) is None:
+            word = L.norm("మంది")
+            out.append(Token(raw="మంది", key=word))
+    return out
 
 
 def _english_ear(tokens: list[Token]) -> list[Token]:
@@ -345,12 +361,24 @@ def _classify_spans(tokens: list[Token], spans: list[Span]):
             quantities.append((s.value, unit))
         elif trade:
             counts.append((trade, s.value))
+        elif after and _find(after, L.ITEM_OF) == "brick":
+            quantities.append((s.value, "piece"))  # "500 bricks": bricks are counted
+        elif _unit_after_item(tokens, s):
+            quantities.append((s.value, _unit_after_item(tokens, s)))   # "10 cement bags"
         elif after in L.NOT_AMOUNT:
             continue
         else:
             marked = (after in L.MARK_AFTER) or (before in L.MARK_BEFORE)
             amounts.append((s.value, marked))
     return amounts, quantities, counts
+
+
+def _unit_after_item(tokens: list[Token], s: Span) -> str | None:
+    """"10 సిమెంట్ బస్తాలు", "10 cement bag": the unit comes after the item. A big number
+    there is money ("1200 cement bag"), so only small counts qualify."""
+    if s.value >= 500 or s.end + 1 >= len(tokens) or _find(tokens[s.end].key, L.ITEM_OF) is None:
+        return None
+    return _find(tokens[s.end + 1].key, L.UNIT_OF)
 
 
 def _pick_amount(amounts) -> int | None:

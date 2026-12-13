@@ -71,6 +71,14 @@ TELUGU_NUMBERS = {
     40: ["నలభై"], 50: ["యాభై"],
 }
 
+# Telugu counts people with their own number words: "ఇద్దరు" is two persons
+PEOPLE_NUMBERS = {
+    "ఒకరు": 1, "ఇద్దరు": 2, "ముగ్గురు": 3, "నలుగురు": 4, "ఐదుగురు": 5, "అయిదుగురు": 5,
+    "ఆరుగురు": 6, "ఏడుగురు": 7, "ఎనమండుగురు": 8,
+    "ఆరుమంది": 6, "ఏడుమంది": 7, "ఎనిమిదిమంది": 8, "తొమ్మిదిమంది": 9, "పదిమంది": 10,
+    "iddaru": 2, "mugguru": 3, "naluguru": 4, "aiduguru": 5,
+}
+
 # Roman Telugu number words clash with Hindi words, so they are only used
 # when the language is Telugu.
 TELUGU_ROMAN_NUMBERS = {
@@ -197,7 +205,7 @@ UNITS = {
     "trolley": ["trolley", "trolly", "troli", "trali", "trolleys",
                 "ट्रॉली", "ट्राली", "ट्रोली", "ట్రాలీ"],
     "tractor": ["tractor", "ट्रैक्टर", "ट्रेक्टर", "ట్రాక్టర్"],
-    "truck": ["truck", "trucks", "ट्रक", "ట్రక్"],
+    "truck": ["truck", "trucks", "lorry", "lorries", "ट्रक", "लॉरी", "ట్రక్", "లారీ", "లారీల", "లారీలు"],
     "kg": ["kg", "kilo", "kilos", "kilogram", "किलो", "కిలో", "కిలోలు"],
     "ton": ["ton", "tons", "tonne", "टन", "టన్", "టన్నులు"],
     "quintal": ["quintal", "quintals", "kwintal", "kuintal", "kuntal", "क्विंटल", "कुंतल", "క్వింటాల్"],
@@ -243,14 +251,16 @@ TRADES = {
     "helper": ["helper", "helpers", "हेल्पर", "హెల్పర్", "హెల్పర్లు"],
     "beldar": ["beldar", "beldaar", "बेलदार"],
     "labour": ["mazdoor", "majdoor", "mazdur", "labour", "labor", "labourer", "labourers",
-               "coolie", "kooli", "मजदूर", "कुली", "కూలీ", "కూలీలు"],
+               "coolie", "kooli", "मजदूर", "कुली", "కూలీ", "కూలీలు",
+               "लेबर", "లేబర్"],
     "carpenter": ["carpenter", "carpenters", "badhai", "barhai", "बढ़ई", "कारपेंटर", "వడ్రంగి"],
-    "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది"],
+    "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది",
+               "aadmi", "admi", "आदमी", "वर्कर", "वर्कर्स", "వర్కర్", "వర్కర్స్", "వర్కర్లు"],
 }
 ATTENDANCE_WORDS = ["aaye", "aae", "aye", "aaya", "aya", "hazir", "haazir", "hajir",
                     "present", "came", "aayi", "aai", "aayee", "ayi",
                     "आए", "आये", "आया", "आई", "आयी", "हाजिर", "हाज़िर",
-                    "వచ్చారు", "వచ్చాడు", "వచ్చింది", "హాజరు"]
+                    "వచ్చారు", "వచ్చాడు", "వచ్చింది", "హాజరు", "vacharu", "vachcharu", "vachaaru"]
 
 # One named worker, not a trade: "Ramesh aaj aaya", "Lakshmi aaj nahi aayi", "Ramesh aadha din"
 HALF_DAY_WORDS = ["aadha", "adha", "aadhe", "adhe", "half", "आधा", "आधे", "అర్ధ", "సగం"]
@@ -495,6 +505,7 @@ TOPIC_CASH = _set(TOPIC_CASH_WORDS)
 YESTERDAY = _set(YESTERDAY_WORDS)
 
 KO = _set(PARTICLE_KO)
+PEOPLE_NUM = {norm(k): v for k, v in PEOPLE_NUMBERS.items()}
 EAR_FIX = {norm(k): v for k, v in ENGLISH_EAR_FIXES.items()}
 HUNDRED_AFTER_NUM = _set(HUNDRED_AFTER_NUMBER)
 KO_PRONOUN = _set(KO_PRONOUNS)
@@ -542,7 +553,7 @@ NAME_SAFE_KEYWORDS = frozenset(ITEM_OF) | frozenset(EXPENSE_OF) | frozenset(VEHI
 # Everything that can never be (the edge of) a name
 ALL_KEYWORDS = (
     frozenset(NUM_SMALL) | frozenset(NUM_SMALL_TE_ROMAN) | NUM_HUNDRED | NUM_HUNDRED_TE_ROMAN
-    | frozenset(NUM_BIG) | frozenset(NUM_BIG_TE_ROMAN) | frozenset(NUM_MOD)
+    | frozenset(NUM_BIG) | frozenset(NUM_BIG_TE_ROMAN) | frozenset(NUM_MOD) | frozenset(PEOPLE_NUM)
     | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | WAGE | SETTLE | RECEIVED | GOT | MONEY
     | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
