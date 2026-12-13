@@ -66,17 +66,23 @@ def spend_ranking(conn: sqlite3.Connection, start: str, end: str) -> list[dict]:
 
 
 def cash_in_hand(conn: sqlite3.Connection, day: str) -> int:
-    """All cash received up to and including the day, minus everything paid in cash."""
+    """All cash received up to and including the day, minus everything paid in cash. Money that
+    came by UPI or bank transfer is recorded, but it is not in the cash box."""
     return conn.execute(
         """
         SELECT COALESCE(SUM(CASE
-                   WHEN type = 'cash_in' THEN amount
-                   WHEN payment = 'cash' THEN -amount
+                   WHEN type = 'cash_in' AND payment = 'cash' THEN amount
+                   WHEN type != 'cash_in' AND payment = 'cash' THEN -amount
                    ELSE 0 END), 0)
         FROM entries WHERE date <= ?
         """,
         (day,),
     ).fetchone()[0]
+
+
+def named_present(conn: sqlite3.Connection, day: str) -> int:
+    """Workers marked by name ("Ramesh aaj aaya"), half days included."""
+    return conn.execute("SELECT COUNT(*) FROM worker_attendance WHERE date = ?", (day,)).fetchone()[0]
 
 
 def attendance_by_trade(conn: sqlite3.Connection, day: str) -> list[dict]:

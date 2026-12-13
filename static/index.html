@@ -339,6 +339,7 @@
         <div class="field" data-for="advance wage material expense shop_payment cash_in" data-field="amount">
           <label for="f-amount">Amount (₹)</label>
           <input id="f-amount" name="amount" type="text" inputmode="numeric" placeholder="0">
+          <p id="amount-calc" class="note" hidden></p>
         </div>
 
         <div class="field" data-for="advance wage" data-field="person">
@@ -390,7 +391,7 @@
           <span class="label">Paid by</span>
           <div class="segmented" role="radiogroup" aria-label="Paid by">
             <label><input type="radio" name="payment" value="cash"><span>Cash</span></label>
-            <label><input type="radio" name="payment" value="upi"><span>UPI</span></label>
+            <label><input type="radio" name="payment" value="upi"><span>UPI / Bank</span></label>
             <label><input type="radio" name="payment" value="credit"><span>Udhaar</span></label>
           </div>
         </div>

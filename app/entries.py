@@ -489,19 +489,53 @@ def cash_warning(conn: sqlite3.Connection, entry: dict) -> dict | None:
                        "Record the cash received first, or save anyway."}
 
 
-def save_warnings(conn: sqlite3.Connection, entry: dict, smart: bool = False) -> list[dict]:
+def large_amount_warning(amount: int) -> dict:
+    return {"code": "large_amount", "message": f"{_rupees(amount)} is a large amount. Please check it is right."}
+
+
+def attendance_warning(conn: sqlite3.Connection, entry: dict, day: str) -> dict | None:
+    """"2 labour aaye" said again on the same day: more people, or the same ones twice?"""
+    again = []
+    for row in entry["attendance"]:
+        have = conn.execute("SELECT COALESCE(SUM(count), 0) FROM attendance WHERE date = ? AND trade = ?",
+                            (day, row["trade"])).fetchone()[0]
+        if have:
+            again.append((have, row["trade"], have + row["count"]))
+    if not again:
+        return None
+    marked = ", ".join(f"{have} {trade}" for have, trade, _ in again)
+    total = ", ".join(f"{total} {trade}" for _, trade, total in again)
+    return {"code": "attendance_again", "data": {"marked": marked, "total": total},
+            "message": f"Already marked for this day: {marked}. Saving this makes it {total}."}
+
+
+def claim_save(conn: sqlite3.Connection, save_id: str) -> dict | None:
+    """First time this save is seen: None, go ahead. Sent again: what the first one saved.
+    The INSERT takes the write lock, so two copies arriving together cannot both go ahead."""
+    new = conn.execute("INSERT OR IGNORE INTO saves (save_id, saved_at) VALUES (?, ?)",
+                       (save_id, db.now_ist().isoformat(timespec="seconds"))).rowcount
+    if new:
+        return None
+    row = conn.execute("SELECT result FROM saves WHERE save_id = ?", (save_id,)).fetchone()
+    return json.loads(row["result"])
+
+
+def finish_save(conn: sqlite3.Connection, save_id: str, saved: dict) -> None:
+    conn.execute("UPDATE saves SET result = ? WHERE save_id = ?",
+                 (json.dumps(saved, ensure_ascii=False), save_id))
+
+
+def save_warnings(conn: sqlite3.Connection, entry: dict, smart: bool = False, day: str | None = None) -> list[dict]:
     """Things to double-check before saving a new entry. Empty list = fine to save.
     smart=True also runs the price and cash checks; the app asks for them (checks: true),
     so other clients of POST /api/entries keep the behaviour they had."""
     if entry["type"] == "attendance":
-        return []
+        found = attendance_warning(conn, entry, day or db.today_str()) if smart else None
+        return [found] if found else []
     warnings = []
     amount = entry["amount"]
     if amount > LARGE_AMOUNT:
-        warnings.append({
-            "code": "large_amount",
-            "message": f"{_rupees(amount)} is a large amount. Please check it is right.",
-        })
+        warnings.append(large_amount_warning(amount))
     for check in (rate_warning, cash_warning) if smart else ():
         found = check(conn, entry)
         if found:

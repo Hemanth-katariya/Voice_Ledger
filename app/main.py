@@ -9,13 +9,13 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import ai, answers, auth, config, db, export, reports, summary
 from .names import match_name
 from .entries import (
     ENTRY_SELECT, TYPES, EntryError, clean_attendance_row, clean_entry, fetch_attendance,
-    ATTENDANCE_FIELDS, _find_or_create, changed, fetch_entry, history_for, learn_from_correction,
+    ATTENDANCE_FIELDS, LARGE_AMOUNT, _find_or_create, changed, claim_save, finish_save, large_amount_warning, fetch_entry, history_for, learn_from_correction,
     list_entries, load_item_aliases, load_people, record_history, save_entry, save_warnings, update_entry,
 )
 
@@ -28,7 +28,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Voice Ledger", lifespan=lifespan)
+# No /docs or /openapi.json: the site is public, and nobody needs a map of its API.
+app = FastAPI(title="Voice Ledger", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -55,6 +56,9 @@ async def no_stale_pages(request, call_next):
         response.headers["Cache-Control"] = "no-cache"
     elif path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"          # nobody can put the ledger inside their page
+    response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
@@ -156,6 +160,17 @@ def _check_date(date: str | None) -> str:
     return date
 
 
+def _entry_date(date: str | None) -> str:
+    """The date of a new or changed entry. A day ahead is allowed: the phone's clock may be off."""
+    day = datetime.date.fromisoformat(_check_date(date))
+    today = db.now_ist().date()
+    if day > today + datetime.timedelta(days=1):
+        raise HTTPException(status_code=422, detail="That date is in the future. Please check it.")
+    if day < today - datetime.timedelta(days=366):
+        raise HTTPException(status_code=422, detail="That date is more than a year ago. Please check it.")
+    return day.isoformat()
+
+
 def _optional_date(date: str | None) -> str | None:
     return _check_date(date) if date else None
 
@@ -174,6 +189,7 @@ def today(date: str | None = Query(default=None)):
         by_category = reports.spend_by_type(conn, day)
         cash_in_hand = reports.cash_in_hand(conn, day)
         trades = reports.attendance_by_trade(conn, day)
+        named = reports.named_present(conn, day)
         site = db.site_name(conn)
 
     return {
@@ -182,7 +198,8 @@ def today(date: str | None = Query(default=None)):
         "spent_today": sum(by_category.values()),
         "by_category": by_category,
         "cash_in_hand": cash_in_hand,
-        "attendance": {"total": sum(t["count"] for t in trades), "by_trade": trades},
+        # "5 mason aaye" and "Ramesh aaya" may be the same people, so the two are not added up
+        "attendance": {"total": max(sum(t["count"] for t in trades), named), "by_trade": trades, "named": named},
         "entries": entries,
     }
 
@@ -293,13 +310,15 @@ class EntryIn(BaseModel):
     date: str | None = None
     heard_as: dict | None = None   # what the parser filled in before the munshi changed it
     confirm: bool = False   # true = the user saw the warnings and chose "Save anyway"
+    save_id: str | None = Field(default=None, max_length=64)   # the phone's id for this Save tap
     checks: bool = False    # true = also warn about an unusual price or not enough cash in hand
 
 
 @app.post("/api/entries", status_code=201)
 def create_entry(body: EntryIn):
     data = body.model_dump()
-    day = _check_date(data.pop("date"))
+    day = _entry_date(data.pop("date"))
+    save_id = data.pop("save_id")
     confirmed = data.pop("confirm")
     smart = data.pop("checks")
     heard_as = data.pop("heard_as")
@@ -307,14 +326,20 @@ def create_entry(body: EntryIn):
         entry = clean_entry(data)
     except EntryError as err:
         raise HTTPException(status_code=422, detail=str(err))
+    db.daily_backup()
     with db.get_conn() as conn:
-        warnings = [] if confirmed else save_warnings(conn, entry, smart)
+        already = claim_save(conn, save_id) if save_id else None
+        if already:
+            return already                 # the phone sent this save twice
+        warnings = [] if confirmed else save_warnings(conn, entry, smart, day)
         if warnings:
             # 409: not saved yet. The app shows these and offers "Save anyway".
             raise HTTPException(status_code=409, detail={
                 "message": " ".join(w["message"] for w in warnings), "warnings": warnings})
         saved = save_entry(conn, entry, day)
         learn_from_correction(conn, saved, heard_as)
+        if save_id:
+            finish_save(conn, save_id, saved)
         return saved
 
 
@@ -362,6 +387,7 @@ def export_csv(
 def edit_entry(entry_id: int, body: EntryIn):
     data = body.model_dump()
     new_date = data.pop("date")
+    db.daily_backup()
     try:
         entry = clean_entry(data)
     except EntryError as err:
@@ -370,8 +396,12 @@ def edit_entry(entry_id: int, body: EntryIn):
         old = conn.execute("SELECT date FROM entries WHERE id = ?", (entry_id,)).fetchone()
         if not old:
             raise HTTPException(status_code=404, detail="That entry was not found. It may have been deleted.")
-        day = _check_date(new_date) if new_date else old["date"]
+        day = _entry_date(new_date) if new_date and new_date != old["date"] else old["date"]
         before = fetch_entry(conn, entry_id)
+        if (body.checks and not body.confirm and entry["type"] != "attendance"
+                and entry["amount"] > LARGE_AMOUNT and entry["amount"] != before["amount"]):
+            raise HTTPException(status_code=409, detail={
+                "message": "Large amount", "warnings": [large_amount_warning(entry["amount"])]})
         try:
             updated = update_entry(conn, entry_id, entry, day)
         except EntryError as err:
@@ -383,6 +413,7 @@ def edit_entry(entry_id: int, body: EntryIn):
 
 @app.delete("/api/entries/{entry_id}", status_code=204)
 def delete_entry(entry_id: int):
+    db.daily_backup()
     with db.get_conn() as conn:
         before = fetch_entry(conn, entry_id)
         if conn.execute("DELETE FROM entries WHERE id = ?", (entry_id,)).rowcount == 0:
@@ -415,7 +446,7 @@ def edit_attendance(row_id: int, body: AttendanceIn):
         old = fetch_attendance(conn, row_id)
         if not old:
             raise HTTPException(status_code=404, detail="That attendance record was not found.")
-        day = _check_date(body.date) if body.date else old["date"]
+        day = _entry_date(body.date) if body.date and body.date != old["date"] else old["date"]
         conn.execute(
             "UPDATE attendance SET date = ?, trade = ?, count = ? WHERE id = ?",
             (day, row["trade"], row["count"], row_id),

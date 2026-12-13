@@ -51,6 +51,78 @@ HINDI_NUMBERS = {
     70: ["sattar", "सत्तर"],
     80: ["assi", "assee", "अस्सी"],
     90: ["nabbe", "nabbey", "नब्बे"],
+    # Every other number has its own word: "pachpan sau" = 5500
+    21: ["ikkis", "ikkees", "ekkis", "इक्कीस"],
+    22: ["bais", "baais", "baees", "बाईस", "बाइस"],
+    23: ["teis", "teees", "teyis", "तेईस", "तेइस"],
+    24: ["chaubis", "chaubees", "chobis", "चौबीस"],
+    26: ["chhabbis", "chabbis", "chhabbees", "छब्बीस"],
+    27: ["sattais", "sattaais", "satais", "सत्ताईस", "सत्ताइस"],
+    28: ["atthais", "athais", "atthaais", "aththais", "अट्ठाईस", "अठ्ठाईस", "अठाईस", "अट्ठाइस"],
+    29: ["untees", "unatis", "untis", "unnatis", "उनतीस", "उन्तीस"],
+    31: ["ikattis", "ikatis", "iktis", "iktees", "इकतीस", "इकत्तीस"],
+    32: ["battis", "batis", "battees", "बत्तीस"],
+    33: ["taintis", "tentis", "taintees", "tetis", "तैंतीस", "तेंतीस"],
+    34: ["chauntis", "chautis", "chauntees", "चौंतीस"],
+    35: ["paintis", "pentis", "paintees", "pentees", "पैंतीस"],
+    36: ["chhattis", "chattis", "chhattees", "छत्तीस"],
+    37: ["saintis", "sentis", "saintees", "सैंतीस"],
+    38: ["adtis", "artis", "adtees", "अड़तीस"],
+    39: ["untalis", "unchalis", "untalees", "उनतालीस", "उन्तालीस"],
+    41: ["iktalis", "iktalees", "ektalis", "इकतालीस"],
+    42: ["bayalis", "byalis", "bayalees", "बयालीस"],
+    43: ["taintalis", "tentalis", "taintalees", "तैंतालीस"],
+    44: ["chauvalis", "chavalis", "chauwalis", "chauvalees", "चौवालीस", "चवालीस"],
+    45: ["paintalis", "pentalis", "paintalees", "pentalees", "पैंतालीस"],
+    46: ["chhiyalis", "chiyalis", "chhiyalees", "छियालीस"],
+    47: ["saintalis", "sentalis", "saintalees", "सैंतालीस"],
+    48: ["adtalis", "artalis", "adtalees", "अड़तालीस"],
+    49: ["unchas", "unanchas", "unchaas", "उनचास", "उन्चास"],
+    51: ["ikyavan", "ikyawan", "ikavan", "इक्यावन"],
+    52: ["bavan", "baavan", "bawan", "बावन"],
+    53: ["tirpan", "tirepan", "trepan", "तिरपन", "तिरेपन"],
+    54: ["chauvan", "chauwan", "chavvan", "चौवन", "चौअन"],
+    55: ["pachpan", "pachapan", "pachpann", "पचपन"],
+    56: ["chhappan", "chappan", "छप्पन"],
+    57: ["sattavan", "sattawan", "satavan", "सत्तावन"],
+    58: ["atthavan", "atthawan", "athavan", "athawan", "अट्ठावन", "अठ्ठावन", "अठावन"],
+    59: ["unsath", "unsaath", "उनसठ"],
+    61: ["iksath", "iksaath", "इकसठ"],
+    62: ["basath", "baasath", "बासठ"],
+    63: ["tirsath", "tiresath", "trisath", "तिरसठ", "तिरेसठ"],
+    64: ["chaunsath", "chausath", "चौंसठ", "चौसठ"],
+    65: ["painsath", "pensath", "painsaath", "पैंसठ"],
+    66: ["chhiyasath", "chiyasath", "छियासठ"],
+    67: ["sadsath", "sarsath", "सड़सठ"],
+    68: ["adsath", "arsath", "अड़सठ"],
+    69: ["unhattar", "unahattar", "उनहत्तर"],
+    71: ["ikhattar", "ikahattar", "इकहत्तर"],
+    72: ["bahattar", "bahatar", "बहत्तर"],
+    73: ["tihattar", "tihatar", "तिहत्तर"],
+    74: ["chauhattar", "chohattar", "चौहत्तर"],
+    75: ["pachhattar", "pachattar", "pachhatar", "pichhattar", "pichattar", "पचहत्तर", "पिचहत्तर"],
+    76: ["chhihattar", "chihattar", "छिहत्तर"],
+    77: ["satattar", "satahattar", "सतहत्तर"],
+    78: ["athhattar", "athattar", "athahattar", "अठहत्तर"],
+    79: ["unasi", "unaasi", "उन्यासी", "उनासी"],
+    81: ["ikyasi", "ikyaasi", "इक्यासी"],
+    82: ["bayasi", "byasi", "बयासी"],
+    83: ["tirasi", "tiraasi", "तिरासी"],
+    84: ["chaurasi", "chaurasee", "चौरासी"],
+    85: ["pachasi", "pachaasi", "पचासी"],
+    86: ["chhiyasi", "chiyasi", "छियासी"],
+    87: ["sattasi", "satasi", "सत्तासी"],
+    88: ["atthasi", "athasi", "अट्ठासी", "अठ्ठासी", "अठासी"],
+    89: ["navasi", "nawasi", "नवासी"],
+    91: ["ikyanave", "ikyanve", "ikyanbe", "इक्यानवे", "इक्यानबे"],
+    92: ["banave", "baanve", "banve", "बानवे", "बानबे"],
+    93: ["tiranave", "tiranve", "तिरानवे", "तिरानबे"],
+    94: ["chauranave", "chauranve", "चौरानवे", "चौरानबे"],
+    95: ["pachanave", "pachanve", "panchanave", "पचानवे", "पंचानवे", "पंचानबे"],
+    96: ["chhiyanave", "chhiyanve", "chiyanve", "छियानवे", "छियानबे"],
+    97: ["sattanave", "sattanve", "सत्तानवे", "सत्तानबे"],
+    98: ["atthanave", "atthanve", "athanve", "अट्ठानवे", "अठ्ठानवे", "अठानवे", "अट्ठानबे"],
+    99: ["ninyanave", "ninyanve", "ninanve", "निन्यानवे", "निन्यानबे"],
     1.5: ["dedh", "derh", "डेढ़", "डेढ"],
     2.5: ["dhai", "dhaai", "adhai", "arhai", "ढाई", "अढ़ाई"],
 }
@@ -67,8 +139,12 @@ ENGLISH_NUMBERS = {
 TELUGU_NUMBERS = {
     1: ["ఒకటి", "ఒక"], 2: ["రెండు"], 3: ["మూడు"], 4: ["నాలుగు"],
     5: ["ఐదు", "అయిదు"], 6: ["ఆరు"], 7: ["ఏడు"], 8: ["ఎనిమిది"],
-    9: ["తొమ్మిది"], 10: ["పది"], 20: ["ఇరవై"], 30: ["ముప్పై"],
-    40: ["నలభై"], 50: ["యాభై"],
+    9: ["తొమ్మిది"], 10: ["పది"], 11: ["పదకొండు"], 12: ["పన్నెండు"], 13: ["పదమూడు"],
+    14: ["పద్నాలుగు", "పధ్నాలుగు"], 15: ["పదిహేను", "పదహైదు"], 16: ["పదహారు"], 17: ["పదిహేడు"],
+    18: ["పద్దెనిమిది", "పధ్ధెనిమిది"], 19: ["పంతొమ్మిది", "పందొమ్మిది"],
+    20: ["ఇరవై"], 30: ["ముప్పై"], 40: ["నలభై"], 50: ["యాభై"],
+    60: ["అరవై"], 70: ["డెబ్బై", "డెబ్భై"], 80: ["ఎనభై"], 90: ["తొంభై", "తొంబై"],
+    1.5: ["ఒకటిన్నర"], 2.5: ["రెండున్నర"], 3.5: ["మూడున్నర"], 4.5: ["నాలుగున్నర"], 5.5: ["ఐదున్నర"],
 }
 
 # Telugu counts people with their own number words: "ఇద్దరు" is two persons
@@ -84,11 +160,15 @@ PEOPLE_NUMBERS = {
 TELUGU_ROMAN_NUMBERS = {
     1: ["okati", "oka"], 2: ["rendu"], 3: ["moodu", "mudu"], 4: ["naalugu", "nalugu"],
     5: ["aidu", "ayidu"], 6: ["aaru"], 7: ["edu", "eedu"], 8: ["enimidi"],
-    9: ["tommidi"], 10: ["padi"], 20: ["iravai"], 50: ["yaabhai", "yabai"],
+    9: ["tommidi"], 10: ["padi"], 11: ["padakondu"], 12: ["pannendu"], 13: ["padamoodu", "padamudu"],
+    14: ["padnalugu", "padhnalugu"], 15: ["padihenu", "padhihenu", "padihenu"], 16: ["padaharu", "padahaaru"],
+    17: ["padihedu"], 18: ["paddenimidi"], 19: ["pantommidi"], 20: ["iravai"], 30: ["muppai"],
+    40: ["nalabhai", "nalabai"], 50: ["yaabhai", "yabai", "yabhai"], 60: ["aravai"], 70: ["debbai"],
+    80: ["enabhai", "enabai"], 90: ["tombhai", "tombai"],
 }
 
 # x 100, joined with the number before it: "pandrah sau" = 1500
-HUNDRED_WORDS = ["sau", "सौ", "hundred", "hundreds", "వంద", "వందలు", "వందల"]
+HUNDRED_WORDS = ["sau", "सौ", "hundred", "hundreds", "వంద", "వందలు", "వందల", "నూట", "నూరు"]
 TELUGU_ROMAN_HUNDRED = ["vanda", "vandha", "vandalu", "vandala"]
 
 # Bigger multipliers: "dhai hazaar" = 2500, "do lakh pachaas hazaar" = 250000
@@ -112,7 +192,7 @@ FRACTION_MODIFIERS = {
 
 # Words that are numbers only when a multiplier, unit, trade or rupee word
 # follows ("do sau", "do bori"), because they also mean "give" / "with".
-AMBIGUOUS_NUMBER_WORDS = ["do", "saath", "sath"]
+AMBIGUOUS_NUMBER_WORDS = ["do", "saath", "sath", "chauvan", "chauwan", "bavan", "bawan"]   # the last four are also names
 
 # ---------------------------------------------------------------- amount clues
 
@@ -276,6 +356,52 @@ PAYMENT_UPI = ["upi", "gpay", "googlepay", "google", "phonepe", "phonpe", "paytm
                "online", "यूपीआई", "पेटीएम", "ऑनलाइन", "యూపీఐ", "ఆన్లైన్"]
 PAYMENT_CREDIT = ["udhaar", "udhar", "udhaari", "udhari", "baaki", "baki", "credit",
                   "उधार", "उधारी", "बाकी", "క్రెడిట్", "అప్పు", "బాకీ"]
+
+# Paid from the bank, not from the cash box: cheque, NEFT, transfer. Counted like UPI, so cash
+# in hand stays right. Not when cash is said too ("bank se 20000 cash nikala").
+PAYMENT_BANK = ["bank", "cheque", "cheques", "chek", "neft", "rtgs", "imps", "transfer", "transferred", "atm",
+                "बैंक", "चेक", "ट्रांसफर", "एटीएम", "బ్యాంక్", "బ్యాంకు", "చెక్కు", "ట్రాన్స్ఫర్"]
+CASH_WORDS = ["cash", "nagad", "naqad", "कैश", "नकद", "నగదు", "క్యాష్", "కాష్"]
+WITHDRAW_WORDS = ["nikala", "nikale", "nikaala", "nikaale", "nikali", "withdrew", "withdrawn", "withdraw",
+                  "निकाला", "निकाले", "निकाली", "తీశాను", "తీసాను", "తీశా"]
+
+# ---------------------------------------------------------------- did it really happen?
+# "nahi diya" (not given) and "dena hai" (still to give) are not ledger entries.
+
+NOT_WORDS = ["nahi", "nahin", "nai", "nhi", "nahee", "not", "never", "didnt", "didn", "hasnt", "hasn", "havent",
+             "haven", "wasnt", "wasn", "नहीं", "नही", "నహీ", "లేదు", "ledu", "ivvaledu", "కాదు", "kaadu", "kadu"]
+# "diya", "paid", "aaye": something happened. Next to one of NOT_WORDS it did not.
+DONE_VERBS = ["diye", "diya", "di", "bheje", "bheja", "kiya", "kiye", "liye", "liya", "li", "mila", "mile", "mili",
+              "aaya", "aaye", "aya", "aye", "aae", "aayi", "aayee", "kharida", "kharide", "mangaya", "chukaya",
+              "chukaye", "gaya", "gaye", "hua", "gave", "given", "give", "paid", "pay", "received", "receive",
+              "bought", "buy", "came", "come", "got", "get",
+              "दिए", "दिये", "दिया", "दी", "भेजे", "भेजा", "किया", "किए", "लिए", "लिये", "लिया", "ली", "मिला",
+              "मिले", "मिली", "आया", "आए", "आये", "आई", "खरीदा", "चुकाया", "चुकाए", "गया", "हुआ",
+              "ఇచ్చాను", "ఇచ్చా", "ఇచ్చాం", "ఇచ్చారు", "వచ్చారు", "వచ్చాడు", "వచ్చింది", "వచ్చాయి", "తీర్చాను",
+              "చెల్లించాను", "తెచ్చాం", "తెచ్చాను", "ichanu", "icchanu", "vacharu"]
+# "dena hai", "dene padenge": to be given. Only with one of TO_DO_AFTER right after.
+TO_GIVE_WORDS = ["dena", "dene", "deni", "chukana", "chukane", "bhejna", "देना", "देने", "देनी", "चुकाना", "चुकाने"]
+TO_DO_AFTER = ["hai", "hain", "he", "hoga", "honge", "padega", "padenge", "padegi", "chahiye", "baaki", "baki",
+               "है", "हैं", "होगा", "होंगे", "पड़ेगा", "पड़ेंगे", "चाहिए", "बाकी"]
+# One word that says it is still to happen
+LATER_WORDS = ["denge", "dunga", "doonga", "dungi", "doongi", "dega", "degi", "aayenge", "aaenge", "ayenge", "aayega",
+               "chahiye", "देंगे", "दूंगा", "दूंगी", "देगा", "आएंगे", "आयेंगे", "आएगा", "चाहिए",
+               "ఇవ్వాలి", "ఇస్తాను", "ఇస్తా", "ఇస్తాం", "చెల్లించాలి", "వస్తారు", "కావాలి",
+               "ivvali", "istanu", "istha", "vastaru", "kavali"]
+EN_LATER = ["will", "shall", "must", "should", "ll"]      # "will give", "should pay"
+EN_LATER_TO = ["have", "has", "need", "needs", "going", "want", "wants"]   # "have to pay"
+EN_DO = ["give", "pay", "come", "send", "buy", "get", "be"]
+
+RETURN_WORDS = ["wapas", "vapas", "wapis", "vapis", "waapas", "returned", "refund", "वापस", "वापिस"]
+OR_WORDS = ["ya", "or", "या", "లేదా", "leda"]            # "500 ya 600": which one?
+
+# ---------------------------------------------------------------- a price each, not a total
+# "10 bag cement 350 per bag" is 3500
+
+EACH_WORDS = ["each", "apiece", "chappuna", "choppuna", "చొప్పున", "చప్పున"]
+PER_WORDS = ["per", "prati", "har", "hr", "a", "ek", "प्रति", "हर", "एक", "ఒక్కో", "ఒక్కొక్క", "ప్రతి"]
+PER_WORDS_BEFORE = ["per", "prati", "har", "प्रति", "हर", "ఒక్కో", "ఒక్కొక్క", "ప్రతి"]
+PRICE_WORDS = ["@", "rate", "bhav", "bhaav", "रेट", "भाव", "రేటు"]
 
 # ---------------------------------------------------------------- questions
 
@@ -495,6 +621,27 @@ TRADE_OF = _rev(TRADES)
 ATTENDANCE = _set(ATTENDANCE_WORDS)
 UPI = _set(PAYMENT_UPI)
 CREDIT = _set(PAYMENT_CREDIT)
+BANK = _set(PAYMENT_BANK)
+CASH_SAID = _set(CASH_WORDS)
+WITHDRAW = _set(WITHDRAW_WORDS)
+NOT = _set(NOT_WORDS)
+NOT_THIS = _set(["కాదు", "kaadu", "kadu"])
+NOT_FIRST = _set(["nahi", "nahin", "nai", "nhi", "नहीं", "नही", "కాదు"])   # "nahi nahi, ..." opens a correction
+DONE = _set(DONE_VERBS)
+TO_GIVE = _set(TO_GIVE_WORDS)
+TO_DO = _set(TO_DO_AFTER)
+LATER = _set(LATER_WORDS)
+EN_LATER_WORD = _set(EN_LATER)
+EN_LATER_TO_WORD = _set(EN_LATER_TO)
+EN_DO_WORD = _set(EN_DO)
+RETURNED = _set(RETURN_WORDS)
+OR = _set(OR_WORDS)
+EACH = _set(EACH_WORDS)
+PER = _set(PER_WORDS)
+PER_BEFORE = _set(PER_WORDS_BEFORE)
+PRICE = _set(PRICE_WORDS)
+TE_TENS = frozenset(norm(w) for n in range(20, 100, 10) for g in (TELUGU_NUMBERS, TELUGU_ROMAN_NUMBERS) for w in g.get(n, []))
+TE_UNITS = frozenset(norm(w) for n in range(1, 10) for g in (TELUGU_NUMBERS, TELUGU_ROMAN_NUMBERS) for w in g.get(n, []))
 
 QUESTION = _set(QUESTION_WORDS)
 QUESTION_WEAK = _set(QUESTION_WORDS_WEAK)
@@ -558,6 +705,7 @@ ALL_KEYWORDS = (
     | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
+    | BANK | WITHDRAW | OR | NOT | TO_GIVE | LATER | RETURNED | EACH | PRICE | PER_BEFORE
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP
     | DELETE | UNDO | WRONG | LAST | ENTRY_WORD | AMOUNT_WORD | NO_CMD
     | frozenset(SCREEN_OF) | frozenset(SOFT_SCREEN_OF) | SHARE | WHATSAPP

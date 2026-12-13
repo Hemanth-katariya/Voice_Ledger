@@ -1,6 +1,7 @@
 """SQLite storage: schema, connection helper and first-start seed data."""
 
 import json
+import logging
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -97,6 +98,14 @@ CREATE TABLE IF NOT EXISTS item_aliases (
     item  TEXT NOT NULL
 );
 
+-- One row per Save tap: the phone's own id for it. If the phone sends the same save again
+-- (the reply was lost on a bad connection), it gets the first answer back, not a second entry.
+CREATE TABLE IF NOT EXISTS saves (
+    save_id  TEXT PRIMARY KEY,
+    saved_at TEXT NOT NULL,
+    result   TEXT
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -146,7 +155,45 @@ def get_conn():
         conn.close()
 
 
+BACKUPS_KEPT = 14
+_backed_up: dict[str, str] = {}      # database path -> day of its last backup
+
+
+def daily_backup() -> str | None:
+    """Copy the ledger to backups/ledger-YYYY-MM-DD.db next to it, once a day, before the first
+    change of that day. The last 14 are kept. Returns the new file, or None if there is nothing to do.
+    Same disk: this saves the ledger from a bad change, not from losing the server."""
+    today = today_str()
+    if _backed_up.get(config.DB_PATH) == today or not os.path.exists(config.DB_PATH):
+        return None
+    folder = os.path.join(os.path.dirname(config.DB_PATH), "backups")
+    target = os.path.join(folder, f"ledger-{today}.db")
+    try:
+        if not os.path.exists(target):
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            partial = target + ".part"
+            source, copy = sqlite3.connect(config.DB_PATH), sqlite3.connect(partial)
+            try:
+                source.backup(copy)
+            finally:
+                copy.close()
+                source.close()
+            os.chmod(partial, 0o600)
+            os.replace(partial, target)
+        else:
+            target = None
+        _backed_up[config.DB_PATH] = today
+        old = sorted(f for f in os.listdir(folder) if f.startswith("ledger-") and f.endswith(".db"))
+        for name in old[:-BACKUPS_KEPT]:
+            os.remove(os.path.join(folder, name))
+        return target
+    except (OSError, sqlite3.Error):
+        logging.getLogger("voice-ledger").exception("daily backup failed")
+        return None                  # never stop the munshi from saving
+
+
 def init_db() -> None:
+    daily_backup()                   # before any change an update makes to the tables
     with get_conn() as conn:
         conn.executescript(SCHEMA)
         _migrate_entry_types(conn)
@@ -187,7 +234,7 @@ def _is_empty(conn: sqlite3.Connection) -> bool:
 
 # Everything the ledger stores about the site. Settings (site name) are kept.
 LEDGER_TABLES = ("entry_history", "worker_attendance", "entries", "attendance", "workers", "vendors",
-                 "item_aliases")
+                 "item_aliases", "saves")
 
 
 def reset_demo(conn: sqlite3.Connection) -> None:

@@ -80,7 +80,6 @@ class SplitTest(unittest.TestCase):
 
     def test_part_without_its_own_amount_is_not_a_split(self):
         self.assertEqual(len(entries("chai aur samosa 120")), 1)
-        self.assertEqual(len(entries("Ramesh aur Suresh ko 500 advance")), 1)
         self.assertEqual(len(entries("5 bag cement aur 3 bag ret 4000 Balaji Traders se")), 1)
 
     def test_quantity_is_not_an_amount(self):

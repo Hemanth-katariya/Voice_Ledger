@@ -163,6 +163,9 @@ _ENGLISH_TENS = frozenset(L.norm(w) for w in ("twenty", "thirty", "forty", "fift
 _ENGLISH_UNITS = frozenset(L.norm(w) for w in ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"))
 
 
+_ENGLISH_SMALL = frozenset(L.norm(w) for n, ws in L.ENGLISH_NUMBERS.items() if n < 20 for w in ws)
+
+
 def _num_kind(key: str, lang: str):
     if _NUMBER_RE.match(key):
         return "digit", float(key)
@@ -217,6 +220,18 @@ def _read_number(tokens: list[Token], start: int, lang: str) -> Span | None:
             if (kind == "small" and last == "small" and last_val in _TENS and val < 10
                     and key in _ENGLISH_UNITS and tokens[j - 1].key in _ENGLISH_TENS):
                 current = (current or 0) + val      # "twenty five" is 25
+                last_val = val
+                j += 1
+                continue
+            if (last == "small" and last_val in _TENS and val < 10 and kind == "small"
+                    and tokens[j - 1].key in L.TE_TENS and key in L.TE_UNITS):
+                current = (current or 0) + val      # "ఇరవై ఐదు" is 25
+                last_val = val
+                j += 1
+                continue
+            if (kind == "small" and last == "small" and current is not None and 1 <= current < 20
+                    and key in _ENGLISH_TENS and tokens[j - 1].key in _ENGLISH_SMALL):
+                current = current * 100 + val       # "two fifty" is 250
                 last_val = val
                 j += 1
                 continue
@@ -391,8 +406,19 @@ def _pick_amount(amounts) -> int | None:
     return value if 0 < value <= MAX_AMOUNT else None
 
 
+def _without_denied(tokens: list[Token]) -> list[Token]:
+    """"UPI nahi, cash diya": UPI was said, but not meant."""
+    return [t for i, t in enumerate(tokens) if i + 1 == len(tokens) or tokens[i + 1].key not in L.NOT]
+
+
+def _by_bank(tokens: list[Token]) -> bool:
+    """UPI, cheque or bank transfer: the money did not leave the cash box."""
+    return _any(tokens, L.UPI) or (_any(tokens, L.BANK) and not _any(tokens, L.CASH_SAID))
+
+
 def _payment(tokens: list[Token]) -> str:
-    if _any(tokens, L.UPI):
+    tokens = _without_denied(tokens)
+    if _by_bank(tokens):
         return "upi"
     if _any(tokens, L.CREDIT):
         return "credit"
@@ -410,6 +436,187 @@ def _blank_entry(entry_type: str) -> dict:
 def _result(kind: str, lang: str, entries=None, question=None, command=None) -> dict:
     return {"kind": kind, "language": lang, "entries": entries or [],
             "question": question, "command": command, "source": "rules"}
+
+
+# ---------------------------------------------------------------- did it happen? how much exactly?
+
+def _happened(tokens: list[Token], spans: list[Span]) -> str:
+    """Did the thing in this sentence take place?
+    "yes"; "no" ("500 nahi diya", "500 dena hai"): nothing to record; "unsure": a no-word we
+    could not place ("UPI nahi cash diya"), or one part happened and another did not."""
+    keys = [t.key for t in tokens]
+    n = len(keys)
+    starts = {s.start for s in spans}
+
+    def done(i):
+        return 0 <= i < n and keys[i] in L.DONE
+
+    cancelled, loose_no, said_no = set(), False, False
+    i = 0
+    while i < n and keys[i] in L.NOT_FIRST and not done(i + 1):
+        i += 1                                   # "nahi nahi, Ramesh ko 600 diya": just "no, ..."
+    if i == n:
+        i = 0
+    for j in range(i, n):
+        key = keys[j]
+        if _is_telugu(key) and len(key) > 5 and key.endswith((L.norm("లేదు"), L.norm("లేద"))):
+            said_no = True                       # "ఇవ్వలేదు": did not give, in one word
+            continue
+        if key not in L.NOT:
+            continue
+        if (j + 1) in starts and any(s.end <= j for s in spans):
+            continue                             # "500 nahi 600": a correction, see _drop_corrected
+        if key in L.NOT_THIS:
+            loose_no = True
+        elif done(j + 1):
+            cancelled.add(j + 1)
+        elif done(j - 1):
+            cancelled.add(j - 1)
+        elif done(j + 2) and keys[j + 1] not in L.KO:
+            cancelled.add(j + 2)                 # "not yet paid"
+        elif j > 0 and any(keys[j - 1] in w for w in (L.UPI, L.BANK, L.CREDIT, L.CASH_SAID)):
+            continue                             # "UPI nahi cash", "baaki nahi": see _without_denied
+        elif j == n - 1 or key in (L.norm("లేదు"), "ledu", "ivvaledu"):
+            said_no = True                       # "Ramesh ko 500 advance nahi"
+        else:
+            loose_no = True
+    later = any(k in L.LATER for k in keys)
+    for j, key in enumerate(keys):
+        if key in L.TO_GIVE and any(k in L.TO_DO for k in keys[j + 1:j + 3]):
+            later = True                         # "dena hai", "dena baaki hai"
+        if key in L.EN_LATER_WORD and any(k in L.EN_DO_WORD for k in keys[j + 1:j + 3]):
+            later = True                         # "will give"
+        if key in L.EN_LATER_TO_WORD and keys[j + 1:j + 2] == ["to"] and any(k in L.EN_DO_WORD for k in keys[j + 2:j + 3]):
+            later = True                         # "have to pay"
+    weak = {"give", "pay", "come", "buy", "get", "receive", "li", "ली"}    # not proof on their own
+    happened = any(done(j) and j not in cancelled and keys[j] not in weak for j in range(n))
+    if cancelled or said_no or later:
+        return "unsure" if happened else "no"
+    return "unsure" if loose_no else "yes"
+
+
+def _drop_corrected(tokens: list[Token], spans: list[Span]) -> list[Span]:
+    """"600 nahi 500 advance diya": the number before "nahi" was a slip, the one after it counts."""
+    for s in spans:
+        if s.start > 0 and tokens[s.start - 1].key in L.NOT:
+            before = [p for p in spans if p.end <= s.start - 1]
+            if before and before[-1].end >= s.start - 3:
+                return [p for p in spans if p is not before[-1]]
+    return spans
+
+
+def _number_not_caught(tokens: list[Token], spans: list[Span], lang: str, known) -> bool:
+    """"xyz sau": a bare hundred or thousand right after a word we do not know. That word was
+    probably the number, so 100 would be a guess."""
+    for s in spans:
+        if s.start == 0 or _num_kind(tokens[s.start].key, lang)[0] not in ("hundred", "big"):
+            continue
+        before = tokens[s.start - 1]
+        if _is_name_token(before.key) and before.key not in L.HONORIFIC and not match_name(before.raw, known):
+            return True
+    return False
+
+
+def _two_choices(tokens: list[Token], spans: list[Span]) -> bool:
+    """"500 ya 600": the speaker is not sure, so neither are we."""
+    return any(a.end + 1 == b.start and tokens[a.end].key in L.OR for a, b in zip(spans, spans[1:]))
+
+
+_RUPEE = frozenset(L.norm(w) for w in ("rupaye", "rupaiye", "rupay", "rupaya", "rupees", "rupee", "rs", "ka", "ke", "ki",
+                                       "रुपये", "रुपए", "रूपये", "रूपए", "रुपया", "रु", "का", "के", "की",
+                                       "రూపాయలు", "రూపాయి", "రూ"))
+
+
+def _price_each(tokens: list[Token], spans: list[Span], quantities) -> tuple[bool, str | None]:
+    """Is the money said a price for one ("350 per bag", "350 rupaye bag", "ek bag 350 ka")
+    and not the total? Returns (yes/no, the unit it is for)."""
+    keys = [t.key for t in tokens]
+    n = len(keys)
+    for i, key in enumerate(keys[:-1]):
+        if key in L.PER_BEFORE and _find(keys[i + 1], L.UNIT_OF) is not None:
+            return True, _find(keys[i + 1], L.UNIT_OF)          # "per bag 350", "350 per bag"
+    if any(k in L.EACH for k in keys):
+        return True, None
+    if any(k in L.PRICE for k in keys):
+        return True, None                                       # "350 ke rate se"
+    if any(k in L.HISAAB and keys[i + 1:i + 2] and keys[i + 1] in L.SE for i, k in enumerate(keys)):
+        return True, None                                       # "350 ke hisaab se"
+    for s in spans:
+        j = s.end
+        while j < n and keys[j] in _RUPEE:
+            j += 1
+        if j < n and keys[j] in L.PER and j + 1 < n and _find(keys[j + 1], L.UNIT_OF) is not None:
+            unit = _find(keys[j + 1], L.UNIT_OF)
+            if any(q != 1 and u == unit for q, u in quantities):
+                return True, unit                               # "350 ka ek bag"
+        elif (j > s.end and j < n and keys[j] in ("ek", L.norm("एक")) and any(q != 1 for q, _ in quantities)
+                and (j + 1 == n or (_find(keys[j + 1], L.ITEM_OF) is None and _find(keys[j + 1], L.TRADE_OF) is None))):
+            return True, None                                   # "1000 eent 7 rupaye ki ek"
+        elif j > s.end and j < n and _find(keys[j], L.UNIT_OF) is not None:
+            unit = _find(keys[j], L.UNIT_OF)
+            if any(u == unit for _, u in quantities):
+                return True, unit                               # "350 rupaye bag"
+    units = [u for _, u in quantities]
+    for q, u in quantities:
+        if q == 1 and units.count(u) > 1:
+            return True, u                                      # "10 bag cement, ek bag 350 ka"
+    return False, None
+
+
+def _more_than_one_amount(amounts) -> bool:
+    """"subah 500 shaam ko 300", "chai 120 samosa 80": which one is it? One marked with
+    "rupaye" / "mein" settles it; otherwise picking the bigger one would be a guess."""
+    marked = {v for v, m in amounts if m}
+    return len((marked or {v for v, _ in amounts}) - {1}) > 1       # "ek kaam karo": "ek" is just "a"
+
+
+def _too_cheap(entry: dict) -> bool:
+    """"10 bag cement 350": 35 rupees a bag cannot be the total, so it must be the price of one."""
+    qty, amount = entry["quantity"], entry["amount"]
+    if entry["type"] != "material" or not qty or qty < 2 or not amount or entry.get("calc"):
+        return False
+    return amount / qty < (100 if entry["item"] == "cement" and entry["unit"] == "bag" else 1)
+
+
+def _either_person(tokens: list[Token]) -> bool:
+    """"Ramesh ya Suresh ko": not sure who."""
+    return any(tokens[i].key in L.OR and _is_name_token(tokens[i - 1].key) and _is_name_token(tokens[i + 1].key)
+               for i in range(1, len(tokens) - 1))
+
+
+def _rupees(n) -> str:
+    """350000 -> 3,50,000"""
+    s = str(int(n))
+    head, tail = s[:-3], s[-3:]
+    while len(head) > 2:
+        head, tail = head[:-2], head[-2:] + "," + tail
+    return "₹" + (head + "," + tail if head else tail)
+
+
+def _apply_price_each(entry: dict, amounts, quantities, unit: str | None) -> None:
+    """Turn "10 bag, 350 each" into 3500, and keep the sum to show on the card. Cannot work it
+    out (no quantity, or 2 trolleys at a price per kg): leave the amount empty and ask."""
+    values = sorted({v for v, _ in amounts})
+    counted = [(q, u) for q, u in quantities if q != 1 and (unit is None or u == unit)]
+    if not counted and not (quantities and unit is not None and all(u != unit for _, u in quantities)):
+        counted = [(q, u) for q, u in quantities if unit is None or u == unit]
+    if not values:
+        return
+    if len(counted) != 1 or len(values) > 2:
+        if len(values) == 1:
+            entry["amount"] = None
+        return
+    qty, of = counted[0]
+    entry["quantity"], entry["unit"] = _clean_number(qty), of
+    total = int(round(qty * values[0]))
+    if len(values) == 2 and abs(values[1] - total) > 1:
+        entry["amount"] = None                   # "350 per bag, 3000 total" does not add up: ask
+        return
+    if not 0 < total <= MAX_AMOUNT:
+        entry["amount"] = None
+        return
+    entry["amount"] = total
+    entry["calc"] = f"{_clean_number(qty)} {of} × {_rupees(values[0])} = {_rupees(total)}"
 
 
 # ---------------------------------------------------------------- commands
@@ -738,6 +945,8 @@ def _entry_type(tokens: list[Token], person: str | None, kind: str | None,
                 and not _any(tokens, L.HIRE) and not _expense_details(tokens))
     if (_any(tokens, L.RECEIVED) or got_money or got_from) and not has_item and not has_advance and not has_wage:
         return "cash_in"
+    if _any(tokens, L.BANK) and _any(tokens, L.WITHDRAW) and not person and not has_item:
+        return "cash_in"               # "bank se 20000 nikala": the cash box goes up
     if kind == "vendor" and not has_item:
         return "shop_payment"          # "Balaji ko 5000 diye": money to a shop pays off udhaar
     if has_wage:
@@ -771,6 +980,10 @@ def _says_something_ledger(tokens: list[Token], person: str | None, has_amount: 
         return True
     if _any(tokens, L.GOT) and (_any(tokens, L.MONEY) or (has_amount and _any(tokens, L.GOT_MONEY_ONLY))):
         return True
+    if has_amount and _any(tokens, L.RETURNED) and (_any(tokens, L.NE) or _any(tokens, L.SE)):
+        return True                              # "Ramesh ne 500 wapas kiya"
+    if _any(tokens, L.BANK) and _any(tokens, L.WITHDRAW):
+        return True                              # "bank se 20000 nikala"
     if _any(tokens, L.NE) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK)):
         return True                              # "Ramesh ne liye": the amount is asked next
     return bool(person) and (_any(tokens, L.GAVE) or _any(tokens, L.TOOK))
@@ -798,7 +1011,7 @@ def _unnamed_payee(tokens: list[Token]) -> bool:
 
 def _cash_or_upi(tokens: list[Token]) -> str:
     """Wages and shop payments are never on udhaar: "udhaar chukaya" means paying it off."""
-    return "upi" if _any(tokens, L.UPI) else "cash"
+    return "upi" if _by_bank(_without_denied(tokens)) else "cash"
 
 
 def apply_item_aliases(text: str, aliases: dict | None) -> str:
@@ -830,6 +1043,12 @@ def _split_sentence(text: str, whole: dict, workers, vendors) -> dict | None:
         return None
     lang = whole["language"]
     results = [_parse_one(p, lang, workers, vendors) for p in parts]
+    happened = [(p, r) for p, r in zip(parts, results) if r.get("reason") != "not_done"]
+    if happened and len(happened) < len(parts):
+        # "Ramesh ko 500 diya aur Suresh ko 300 dena hai": only the first one is an entry
+        parts, results = [p for p, _ in happened], [r for _, r in happened]
+        if len(parts) == 1 and results[0]["kind"] == "entries":
+            return results[0]
     for r in results:
         if r["kind"] != "entries" or len(r["entries"]) != 1:
             return None
@@ -855,7 +1074,63 @@ def _split_sentence(text: str, whole: dict, workers, vendors) -> dict | None:
                 results[i] = _parse_one(f"{parts[i]} {word}", lang, workers, vendors)
                 if results[i]["kind"] != "entries" or len(results[i]["entries"]) != 1:
                     return None
-    return {**whole, "entries": [r["entries"][0] for r in results]}
+    out = {k: v for k, v in whole.items() if k not in ("unsure", "reason")}
+    if any(r.get("unsure") for r in results):
+        out["unsure"] = True
+    return {**out, "entries": [r["entries"][0] for r in results]}
+
+
+_COMPANY_WORDS = frozenset(("sons", "son", "co", "company", "brothers", "bros", "associates"))
+
+
+def _shared_payment(text: str, whole: dict, workers, vendors) -> dict | None:
+    """"Ramesh aur Suresh ko 500 advance diya": one entry for each person. 500 each, or 500
+    between them? That was not said, so the amount is left empty and the app asks. Two amounts
+    ("500 aur 300", "500-500") or "each" settle it."""
+    entry = whole["entries"][0]
+    if entry["type"] not in ("advance", "wage") or not entry["person"]:
+        return None
+    parts = [tokenize(p) for p in _SPLIT_RE.split(text) if p and p.strip()]
+    names, main = [], 0
+    for tokens in parts:
+        words = [t for t in tokens if t.key not in L.STOP and t.key not in L.HONORIFIC and t.key not in L.KO]
+        if not words:
+            continue
+        if all(_is_name_token(t.key) for t in words) and len(words) <= 3:
+            names.append(" ".join(_display(t.raw) for t in words))
+        elif find_numbers(tokens, whole["language"]) and not _name_near(tokens, L.KO, L.EN_PERSON):
+            continue                             # "... aur 300 diya": just the second amount
+        elif not main:
+            main = 1
+            names.append(entry["person"])
+        else:
+            return None
+    matched = []
+    for name in names:
+        if name.split()[-1].lower() in _COMPANY_WORDS or party_kind(name, workers, vendors) == "vendor":
+            return None
+        match = match_name(name, workers or [])
+        name = match["name"] if match else clean_name(name)
+        if name and name not in matched:
+            matched.append(name)
+    if main != 1 or not 2 <= len(matched) <= MAX_PARTS:
+        return None
+    tokens = tokenize(text)
+    amounts, _, _ = _classify_spans(tokens, find_numbers(tokens, whole["language"]))
+    values = [int(round(v)) for v, _ in amounts if 0 < v <= MAX_AMOUNT]
+    if len(values) == len(matched):
+        each = values
+    elif values and len(set(values)) == 1 and (len(values) > 1 or _any(tokens, L.EACH)):
+        each = [values[0]] * len(matched)
+    else:
+        each = [None] * len(matched)
+    entries = []
+    for name, amount in zip(matched, each):
+        missing = [m for m in entry["missing"] if m != "amount"]
+        entries.append({**entry, "person": name, "amount": amount,
+                        "missing": missing if amount else ["amount"] + missing})
+    # Nobody can know the split from the words, so an AI is not asked to guess it either.
+    return {**whole, "entries": entries, "final": True}
 
 
 def parse(text: str, language: str | None = None,
@@ -869,7 +1144,8 @@ def parse(text: str, language: str | None = None,
     whole = _parse_one(text, language, workers, vendors)
     result = whole
     if whole["kind"] == "entries" and len(whole["entries"]) == 1 and _SPLIT_RE.search(text):
-        result = _split_sentence(text, whole, workers, vendors) or whole
+        result = (_split_sentence(text, whole, workers, vendors)
+                  or _shared_payment(text, whole, workers, vendors) or whole)
     if result["kind"] == "entries" and any(t.key in L.YESTERDAY for t in tokenize(text)):
         for e in result["entries"]:
             e["when"] = "yesterday"          # "kal 3 mason aaye the": the app saves it on yesterday's date
@@ -885,7 +1161,8 @@ def _parse_one(text: str, language: str | None = None,
     if not tokens:
         return _result("unclear", lang)
 
-    spans = find_numbers(tokens, lang)
+    all_spans = find_numbers(tokens, lang)
+    spans = _drop_corrected(tokens, all_spans)
     amounts, quantities, counts = _classify_spans(tokens, spans)
 
     if _is_question(text, tokens, bool(amounts)) or (
@@ -895,20 +1172,26 @@ def _parse_one(text: str, language: str | None = None,
     # Attendance: "aaj 5 mason aur 8 helper aaye"
     has_attendance_word = _any(tokens, L.ATTENDANCE)
     counts = [(trade, count) for trade, count in counts if int(round(count)) > 0]   # "0 mason" is nobody
+    happened = _happened(tokens, all_spans)
     if counts and (has_attendance_word or not amounts):
+        if happened == "no":
+            return {**_result("unclear", lang), "reason": "not_done"}   # "5 mason nahi aaye", "aayenge"
         entry = _blank_entry("attendance")
         merged: dict[str, int] = {}
         for trade, count in counts:
             merged[trade] = merged.get(trade, 0) + int(round(count))
         entry["attendance"] = [{"trade": t, "count": c} for t, c in merged.items()]
         entry["payment"] = None
-        return _result("entries", lang, entries=[entry])
+        result = _result("entries", lang, entries=[entry])
+        return {**result, "unsure": True} if happened == "unsure" else result
 
     ko = L.KO | (L.KO_TE_ROMAN if lang == "te" else frozenset())
     person = _name_near(tokens, ko, L.EN_PERSON)
     command = _parse_command(tokens, amounts, counts, person, workers, text)
     if command:
         return _result("command", lang, command=command)
+    if happened == "no" and (amounts or _says_something_ledger(tokens, person, False)):
+        return {**_result("unclear", lang), "reason": "not_done"}   # "500 nahi diya", "500 dena hai"
     payee = not person and _unnamed_payee(tokens)          # a trade is paid, no name said
     if (not person and not payee and amounts
             and not _says_something_ledger(tokens, None, True)):
@@ -926,6 +1209,13 @@ def _parse_one(text: str, language: str | None = None,
             person = before_ne                 # "Ramesh ne 300 liye": Ramesh took the money
         elif before_ne and _any(tokens, L.GAVE):
             giver = before_ne                  # "sir ne 20000 bheje": money came to the site
+    unsure = happened == "unsure"
+    if _any(tokens, L.RETURNED) and amounts:
+        back_from = _name_near(tokens, L.NE) or _name_near(tokens, L.SE, L.EN_VENDOR)
+        if back_from and not _name_near(tokens, ko) and not _any(tokens, L.ITEM_OF):
+            giver, person = back_from, None    # "Ramesh ne 500 wapas kiya": cash came back
+        else:
+            unsure = True
     # The name the money is about: "Ramesh ko ..." or "Balaji ka udhaar ..."
     named = person or _name_near(tokens, L.KA)
     kind = party_kind(named, workers, vendors)
@@ -975,8 +1265,32 @@ def _parse_one(text: str, language: str | None = None,
     elif entry_type == "cash_in":
         source = _name_near(tokens, L.SE, L.EN_VENDOR) or giver
         if source:
-            entry["note"] = f"From {source}"
+            match = match_name(source, workers or []) if _any(tokens, L.RETURNED) else None
+            entry["note"] = f"Returned by {match['name'] if match else source}" \
+                if _any(tokens, L.RETURNED) else f"From {source}"
 
+    each, each_unit = _price_each(tokens, spans, quantities)
+    if each and (entry_type == "material" or (entry_type == "expense" and quantities)):
+        _apply_price_each(entry, amounts, quantities, each_unit)
+    elif each and (quantities or counts or entry_type in ("advance", "wage")):
+        unsure = True
+    final = False
+    if entry["amount"] is not None:
+        if _two_choices(tokens, spans):
+            entry["amount"], final = None, True          # "500 ya 600": ask, do not pick
+        elif not entry.get("calc") and (_more_than_one_amount(amounts) or _too_cheap(entry)):
+            entry["amount"] = None
+        elif _number_not_caught(tokens, spans, lang, (workers or []) + (vendors or [])):
+            entry["amount"] = None                       # the AI may know the word; else ask
+            entry.pop("calc", None)
+    if entry["person"] and _either_person(tokens):
+        entry["person"], final = None, True
+        entry["missing"].insert(0, "person")
     if entry["amount"] is None:
         entry["missing"].insert(0, "amount")
-    return _result("entries", lang, entries=[entry])
+    result = _result("entries", lang, entries=[entry])
+    if unsure:
+        result["unsure"] = True
+    if final:
+        result["final"] = True
+    return result

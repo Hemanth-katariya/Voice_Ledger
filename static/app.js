@@ -56,6 +56,15 @@ const UNCLEAR = {
   te: { text: "అర్థం కాలేదు. ఇలా చెప్పండి: రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను.",
     examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను", "టీ 120", "ఈరోజు ఎంత ఖర్చు అయింది"] },
 };
+// The sentence said it has not happened: "500 nahi diya", "500 dena hai".
+const NOT_DONE = {
+  hi: { text: "Yeh abhi hua nahi, isliye save nahi kiya. Paise de dein tab boliye.",
+    examples: ["Ramesh ko 500 advance diya"] },
+  en: { text: "That has not happened yet, so nothing was saved. Tell me when the money is given.",
+    examples: ["gave Ramesh 500 advance"] },
+  te: { text: "ఇది ఇంకా జరగలేదు, అందుకే సేవ్ చేయలేదు. డబ్బు ఇచ్చాక చెప్పండి.",
+    examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను"] },
+};
 const T_NAV = {
   opening: { hi: "{screen} khol raha hoon.", en: "Opening {screen}.", te: "{screen} తెరుస్తున్నాను." },
   atHome: { hi: "Aap home par hi hain.", en: "You are already on the home screen.", te: "మీరు ఇప్పటికే హోమ్‌లో ఉన్నారు." },
@@ -382,6 +391,7 @@ function renderToday(data) {
   $("tile-workers").textContent = String(data.attendance.total);
   $("tile-workers-sub").textContent = data.attendance.by_trade
     .map((t) => `${t.count} ${t.trade}`)
+    .concat(data.attendance.named ? [tr("{n} by name").replace("{n}", data.attendance.named)] : [])
     .join(" · ");
   renderEntries(data.entries);
 }
@@ -912,7 +922,8 @@ function runWorkerCommand(cmd, heard, { voice, id }, lang, say) {
 /** The sentence was not something we can record: say so, and show what to say instead. */
 function showUnclear(result, heard, { voice }) {
   const lang = langCode(result.language);
-  const msg = UNCLEAR[lang] || UNCLEAR.hi;
+  const table = result.reason === "not_done" ? NOT_DONE : UNCLEAR;
+  const msg = table[lang] || table.hi;
   showLive("");
   lastAnswer.text = msg.text;
   lastAnswer.lang = lang;
@@ -1164,12 +1175,21 @@ function chooseType(type) {
   refreshMissing();
 }
 
+/** A new id for each card. Sending the same save twice then makes one entry, not two. */
+function newSaveId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function fillForm(entry) {
   card.when = entry.when === "yesterday" ? "yesterday" : null;   // "kal ..." is saved on yesterday's date
   $("card-when").hidden = !card.when;
   // What the app understood, before the munshi changes anything: a corrected spelling is learned from it.
   card.parsed = { person: entry.person || null, vendor: entry.vendor || null, item: entry.item || null };
   card.askType = (entry.missing || []).includes("type");
+  card.saveId = newSaveId();
+  $("amount-calc").textContent = entry.calc || "";      // "10 bag × ₹350 = ₹3,500"
+  $("amount-calc").hidden = !entry.calc;
   $("f-type").value = entry.type || "expense";
   $("f-amount").value = entry.amount != null ? String(entry.amount) : "";
   $("f-person").value = entry.person || "";
@@ -1251,7 +1271,7 @@ function setPill(text, listening = false) {
   $("card-voice-text").textContent = text || "";
 }
 
-const saveLabel = () => (card.mode === "edit" ? "Save changes" : card.confirmed ? "Save anyway" : "Save");
+const saveLabel = () => (card.confirmed ? "Save anyway" : card.mode === "edit" ? "Save changes" : "Save");
 
 function setCardMode(mode, target = null) {
   card.mode = mode;
@@ -1474,7 +1494,7 @@ async function fillFieldFromSpeech(field, answer) {
       const digits = answer.replace(/[,\s]/g, "").match(/\d+/);
       value = digits ? Number(digits[0]) : null;
     }
-    if (value) $("f-amount").value = String(value);
+    if (value) { $("f-amount").value = String(value); $("amount-calc").hidden = true; }
   } else {
     if (!value) {
       // Use the words as the name, minus trailing "ko"/"se" and honorifics.
@@ -1575,7 +1595,7 @@ async function saveCard() {
     } else {
       const payload = {
         ...entry, spoken_text: card.heard, language: card.lang, confirm: card.confirmed, checks: true,
-        heard_as: card.parsed, date: card.when ? addDays(istToday(), -1) : istToday(),
+        heard_as: card.parsed, save_id: card.saveId, date: card.when ? addDays(istToday(), -1) : istToday(),
       };
       let saved = null;
       try {
@@ -1664,6 +1684,7 @@ async function flushPending() {
   if (!list.length) return;
   flushing = true;
   let sent = 0;
+  let refused = null;
   try {
     while (list.length) {
       const payload = list[0];
@@ -1671,15 +1692,18 @@ async function flushPending() {
         await api("POST", "/api/entries", payload);
         sent += 1;
       } catch (err) {
-        if (err.network || err.pin) break;   // keep it on the phone until the connection or PIN is back
+        // No connection, no PIN, or the server is restarting or busy: keep it on the phone
+        const wait = (e) => e.network || e.pin || e.status >= 500 || e.status === 429;
+        if (wait(err)) break;
         const codes = (err.warnings || []).map((w) => w.code);
-        if (err.warnings && codes.includes("duplicate")) {
+        if (err.warnings && codes.includes("duplicate") && !payload.save_id) {
           // The first try reached the server before the connection dropped: it is already saved.
         } else if (err.warnings) {
           try { await api("POST", "/api/entries", { ...payload, confirm: true }); sent += 1; }
-          catch (again) { if (again.network) break; }
+          catch (again) { if (wait(again)) break; refused = [payload, again]; }
+        } else {
+          refused = [payload, err];          // cannot be saved as it is: say so, do not block the rest
         }
-        // anything else cannot be saved as it is: drop it rather than block the rest
       }
       list = list.slice(1);
       writePending(list);
@@ -1688,10 +1712,12 @@ async function flushPending() {
     flushing = false;
     showPending();
   }
-  if (sent) {
+  if (refused) {
+    toast(`Could not save "${refused[0].spoken_text}": ${refused[1].message} Please say it again.`, 8000);
+  } else if (sent) {
     toast(`${sent} saved ${sent === 1 ? "entry" : "entries"} sent ✓`, 3500);
-    refreshAfterChange();
   }
+  if (sent) refreshAfterChange();
 }
 
 /* ---------------------------------------------------------------- save warnings */
@@ -1710,6 +1736,9 @@ const T_WARN = {
   cash_low: { hi: "Haath mein itna cash nahi hai, sirf {left} rupaye hai. Pehle cash mila likh lijiye.",
     en: "There is not enough cash in hand, only {left} rupees. Record the cash received first.",
     te: "చేతిలో అంత క్యాష్ లేదు, {left} రూపాయలు మాత్రమే ఉంది. ముందు వచ్చిన క్యాష్ నమోదు చేయండి." },
+  attendance_again: { hi: "Aaj pehle se likha hai: {marked}. Save karne par {total} ho jayega.",
+    en: "Already marked: {marked}. Saving makes it {total}.",
+    te: "ఇప్పటికే నమోదైంది: {marked}. సేవ్ చేస్తే {total} అవుతుంది." },
   again: { hi: "Phir bhi save karoon?", en: "Save anyway?", te: "అయినా సేవ్ చేయనా?" },
 };
 
@@ -1764,7 +1793,7 @@ function saveEdit(entry) {
     const row = entry.attendance[0];
     return api("PUT", `/api/attendance/${id}`, { trade: row.trade, count: row.count, date });
   }
-  return api("PUT", `/api/entries/${id}`, { ...entry, date });
+  return api("PUT", `/api/entries/${id}`, { ...entry, date, checks: true, confirm: card.confirmed });
 }
 
 /** After any save, edit or delete: refresh the tiles, and the ledger if it is open. */
@@ -2159,6 +2188,7 @@ function init() {
   $("type-ask-wage").addEventListener("click", () => chooseType("wage"));
   form().addEventListener("input", () => {
     showCardError("");
+    $("amount-calc").hidden = true;        // the sum shown no longer matches
     if (card.confirmed) clearWarnings();   // changed something: check again on Save
     refreshMissing();
   });

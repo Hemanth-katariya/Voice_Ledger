@@ -417,6 +417,14 @@
   "hi": "Site ka kharcha Hindi, Telugu ya English mein boliye",
   "te": "సైట్ ఖర్చులు హిందీ, తెలుగు లేదా ఇంగ్లీష్‌లో చెప్పండి"
  },
+ "{n} by name": {
+  "hi": "{n} naam se",
+  "te": "{n} పేరుతో"
+ },
+ "UPI / Bank": {
+  "hi": "UPI / Bank se",
+  "te": "UPI / బ్యాంక్"
+ },
  "Understanding…": {
   "hi": "Samajh raha hoon…",
   "te": "అర్థం చేసుకుంటున్నాను…"

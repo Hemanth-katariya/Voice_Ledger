@@ -87,7 +87,10 @@ Rules:
 - attendance: how many workers of each trade came, e.g. "aaj 5 mason aur 8 helper aaye". amount and payment are null.
 - A number next to a unit (bag, bori, trolley, kg, ton) is the quantity, not the amount.
 - Hindi numbers: "pandrah sau" = 1500, "dhai hazaar" = 2500, "dedh hazaar" = 1500, "saade teen hazaar" = 3500, "sava sau" = 125.
-- payment: UPI, GPay, PhonePe, online = "upi"; udhaar, baaki, credit = "credit"; otherwise "cash".
+- "10 bag cement 350 per bag" is a price each: amount is the total, 3500.
+- Money NOT given ("nahi diya", "ఇవ్వలేదు") or still to be given ("dena hai", "will pay") is not an entry. Leave it out.
+- If two people share one amount and it is not said who got how much, make one entry each with amount null.
+- payment: UPI, GPay, PhonePe, online, cheque, NEFT, bank transfer = "upi"; udhaar, baaki, credit = "credit"; otherwise "cash".
 - Two separate payments in one sentence are two entries, e.g. "Ramesh ko 500 aur Suresh ko 300 advance".
 - Write names as spoken, in Roman letters if you can. If a name is one of the known names below, use that exact spelling.
 - A question asking for a total (kitna, kitne, how much, ఎంత) is kind "question" with entries []:
@@ -374,7 +377,7 @@ def rules_sure(result: dict, workers: list[dict], vendors: list[dict]) -> bool:
     and the type came from a word that was said (not the "other expense" fallback)."""
     if result["kind"] == "question":
         return (result.get("question") or {}).get("topic") not in (None, "help")
-    if result["kind"] != "entries" or not result["entries"]:
+    if result["kind"] != "entries" or not result["entries"] or result.get("unsure"):
         return False
     for e in result["entries"]:
         if e.get("missing"):
@@ -394,7 +397,33 @@ def rules_sure(result: dict, workers: list[dict], vendors: list[dict]) -> bool:
     return True
 
 
+def _cross_check(result: dict, rules: dict) -> dict:
+    """The AI and the rules read the same sentence on their own. For one money entry, if they
+    heard different amounts, trust neither: leave it empty and let the app ask."""
+    if not (result["kind"] == rules["kind"] == "entries" and len(result["entries"]) == len(rules["entries"]) == 1):
+        return result
+    ai, ours = result["entries"][0], rules["entries"][0]
+    if "attendance" in (ai["type"], ours["type"]):
+        return result
+    if ours.get("calc"):                          # "10 bag, 350 each": the sum is ours, not a guess
+        ai.update({k: ours[k] for k in ("amount", "quantity", "unit", "calc")})
+        ai["missing"] = [m for m in ai["missing"] if m != "amount"]
+    elif ai["amount"] and ours["amount"] and ai["amount"] != ours["amount"]:
+        ai["amount"] = None
+        ai["missing"] = ["amount"] + [m for m in ai["missing"] if m != "amount"]
+    if ours["payment"] == "upi" and ai["payment"] == "cash":
+        ai["payment"] = "upi"                     # "cheque", "bank transfer": not from the cash box
+    return result
+
+
 def smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict],
+                item_aliases: dict | None = None, allow_ai=None) -> dict:
+    """What /api/parse returns. See _smart_parse; this drops the notes the parts leave each other."""
+    result = _smart_parse(text, language, workers, vendors, item_aliases, allow_ai)
+    return {k: v for k, v in result.items() if k not in ("unsure", "final")}
+
+
+def _smart_parse(text: str, language: str | None, workers: list[dict], vendors: list[dict],
                 item_aliases: dict | None = None, allow_ai=None) -> dict:
     """Rules when they are sure, else Sarvam -> Gemini -> rules.
     allow_ai: asked once, just before the first AI call; False (usage limit) means rules only.
@@ -405,6 +434,8 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
     rules = parse(text, language, workers=workers, vendors=vendors)
     if rules["kind"] == "command":
         return rules          # "last entry delete karo": the rules know these, no need to ask an AI
+    if rules.get("reason") == "not_done" or rules.get("final"):
+        return rules          # "500 nahi diya": nothing to save. "500 ya 600": only the speaker knows
     q = rules.get("question") or {}
     if rules["kind"] == "question" and (q.get("topic") in EXTRA_QUESTION_TOPICS
                                         or q.get("day") in ("week", "date", "today")):
@@ -428,6 +459,7 @@ def smart_parse(text: str, language: str | None, workers: list[dict], vendors: l
                 # "Rameshco Pancho Dia" (Hindi heard by Chrome set to English): the AI gives up,
                 # the rules know these spellings
                 return {**rules, "source": "rules"}
+            result = _cross_check(result, rules)
             if problems:
                 result["ai_note"] = "; ".join(problems) + f". Used {LABELS[source]} instead."
             return result
