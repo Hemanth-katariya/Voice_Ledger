@@ -364,7 +364,7 @@ def _classify_spans(tokens: list[Token], spans: list[Span]):
         after = tokens[s.end].key if s.end < len(tokens) else None
         before = tokens[s.start - 1].key if s.start > 0 else None
         unit = _find(after, L.UNIT_OF) if after else None
-        trade = _find(after, L.TRADE_OF) if after else None
+        trade = (_find(after, L.TRADE_OF) or _find(after, L.MISHEARD_TRADE_OF)) if after else None
         if (not trade and before and after and _find(before, L.TRADE_OF) is not None
                 and _find(after, L.ATTENDANCE) is not None):
             counts.append((_find(before, L.TRADE_OF), s.value))   # "mazdoor 20 aaye"
@@ -1205,6 +1205,8 @@ def _parse_one(text: str, language: str | None = None,
     counts = [(trade, count) for trade, count in counts if int(round(count)) > 0]   # "0 mason" is nobody
     happened = _happened(tokens, all_spans)
     if counts and (has_attendance_word or not amounts):
+        if _any(tokens, L.LEFT):
+            return {**_result("unclear", lang), "reason": "left"}       # "2 mason chale gaye"
         if happened == "no":
             return {**_result("unclear", lang), "reason": "not_done"}   # "5 mason nahi aaye", "aayenge"
         entry = _blank_entry("attendance")
@@ -1223,6 +1225,9 @@ def _parse_one(text: str, language: str | None = None,
         return _result("command", lang, command=command)
     if happened == "no" and (amounts or _says_something_ledger(tokens, person, False)):
         return {**_result("unclear", lang), "reason": "not_done"}   # "500 nahi diya", "500 dena hai"
+    if (not amounts and _any(tokens, L.SHORT)
+            and (quantities or _any(tokens, L.ITEM_OF))):
+        return {**_result("unclear", lang), "reason": "short"}      # "2 bag cement kam aaya"
     payee = not person and _unnamed_payee(tokens)          # a trade is paid, no name said
     if (not person and not payee and amounts
             and not _says_something_ledger(tokens, None, True)):

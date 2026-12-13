@@ -434,7 +434,7 @@ def _smart_parse(text: str, language: str | None, workers: list[dict], vendors: 
     rules = parse(text, language, workers=workers, vendors=vendors)
     if rules["kind"] == "command":
         return rules          # "last entry delete karo": the rules know these, no need to ask an AI
-    if rules.get("reason") == "not_done" or rules.get("final"):
+    if rules.get("reason") in ("not_done", "left", "short") or rules.get("final"):
         return rules          # "500 nahi diya": nothing to save. "500 ya 600": only the speaker knows
     q = rules.get("question") or {}
     if rules["kind"] == "question" and (q.get("topic") in EXTRA_QUESTION_TOPICS

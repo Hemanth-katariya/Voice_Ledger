@@ -253,6 +253,10 @@ TOOK_VERBS = ["liye", "liya", "lia", "liyo", "le", "gaya", "gaye", "maange", "ma
 GAVE_VERBS = ["diye", "diya", "di", "de", "bheje", "bheja", "bhej", "transfer", "transferred", "transferd",
               "दिए", "दिये", "दिया", "दी", "भेजे", "भेजा"]
 
+# "2 bag cement kam aaya": the delivery was short. Not a purchase, nothing to save.
+SHORT_WORDS = ["kam", "kum", "kami", "कम", "कमी", "short", "less", "takkuva", "thakkuva",
+               "తక్కువ", "తక్కువగా"]
+
 # cash_in: "received" on its own, or a "got" verb together with a money word
 RECEIVED_WORDS = ["received", "receive", "recieved", "jama", "जमा", "అందింది"]
 GOT_VERBS = ["mila", "mile", "mili", "milaa", "aaya", "aaye", "aya", "aye", "got",
@@ -337,6 +341,14 @@ TRADES = {
     "worker": ["log", "logon", "लोग", "worker", "workers", "people", "మంది",
                "aadmi", "admi", "आदमी", "वर्कर", "वर्कर्स", "వర్కర్", "వర్కర్స్", "వర్కర్లు"],
 }
+# Speech-to-text mishearings of a trade. Used only right after a number: "2 मौसम" is
+# 2 masons, but "aaj mausam kharab hai" is just the weather.
+MISHEARD_TRADES = {
+    "mason": ["मौसम", "मोसम", "mausam", "mousam", "mosam", "मैसन", "मेशन", "maison"],
+}
+# "2 mason chale gaye": they left. Not attendance; the app asks how many came.
+LEFT_WORDS = ["chale", "chala", "chali", "chalegaye", "चले", "चला", "चली", "left", "went",
+              "వెళ్ళిపోయారు", "వెళ్లిపోయారు", "vellipoyaru", "vellaru", "వెళ్ళారు", "వెళ్లారు"]
 ATTENDANCE_WORDS = ["aaye", "aae", "aye", "aaya", "aya", "hazir", "haazir", "hajir",
                     "present", "came", "aayi", "aai", "aayee", "ayi",
                     "आए", "आये", "आया", "आई", "आयी", "हाजिर", "हाज़िर",
@@ -618,6 +630,9 @@ for _cat, _item, _words in EXPENSE_ITEMS:
     for _w in _words:
         EXPENSE_OF.setdefault(norm(_w), (_cat, _item))
 TRADE_OF = _rev(TRADES)
+MISHEARD_TRADE_OF = _rev(MISHEARD_TRADES)
+LEFT = _set(LEFT_WORDS)
+SHORT = _set(SHORT_WORDS)
 ATTENDANCE = _set(ATTENDANCE_WORDS)
 UPI = _set(PAYMENT_UPI)
 CREDIT = _set(PAYMENT_CREDIT)
@@ -704,6 +719,7 @@ ALL_KEYWORDS = (
     | MARK_AFTER | MARK_BEFORE | NOT_AMOUNT | ADVANCE | WAGE | SETTLE | RECEIVED | GOT | MONEY
     | frozenset(ITEM_OF) | frozenset(UNIT_OF) | HIRE | frozenset(VEHICLE_OF)
     | frozenset(EXPENSE_OF) | frozenset(TRADE_OF) | ATTENDANCE | UPI | CREDIT
+    | SHORT | LEFT | frozenset(MISHEARD_TRADE_OF)
     | QUESTION | QUESTION_WEAK | TOPIC_DUE | TOPIC_ATTENDANCE | TOPIC_SPEND | TOPIC_CASH
     | BANK | WITHDRAW | OR | NOT | TO_GIVE | LATER | RETURNED | EACH | PRICE | PER_BEFORE
     | KO | SE | KA | EN_PERSON | EN_VENDOR | STOP

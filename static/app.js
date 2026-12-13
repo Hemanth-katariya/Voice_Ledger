@@ -50,13 +50,23 @@ function typeFromAnswer(text) {
 }
 
 // "Samjha nahi": said when a sentence is not something the ledger can record.
+// The examples show the kinds of things it can record; any wording works, not just these.
 const UNCLEAR = {
-  hi: { text: "Samjha nahi. Aise boliye: Ramesh ko 500 advance diya.",
-    examples: ["Ramesh ko 500 advance diya", "chai 120", "aaj kitna kharcha hua"] },
-  en: { text: "Sorry, I did not understand. Say it like: gave Ramesh 500 advance.",
-    examples: ["gave Ramesh 500 advance", "tea 120", "how much did we spend today"] },
-  te: { text: "అర్థం కాలేదు. ఇలా చెప్పండి: రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను.",
-    examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను", "టీ 120", "ఈరోజు ఎంత ఖర్చు అయింది"] },
+  hi: { text: "Samjha nahi. Phir se boliye, ya neeche se ek chuniye.",
+    examples: ["Ramesh ko 500 advance diya", "3 bag cement 1200 mein", "aaj 5 mason aaye", "aaj kitna kharcha hua"] },
+  en: { text: "Sorry, I did not catch that. Say it again, or pick one below.",
+    examples: ["gave Ramesh 500 advance", "3 bags cement for 1200", "5 masons came today", "how much did we spend today"] },
+  te: { text: "అర్థం కాలేదు. మళ్ళీ చెప్పండి, లేదా కింద ఒకటి ఎంచుకోండి.",
+    examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను", "3 బస్తాల సిమెంట్ 1200", "ఈరోజు 5 మేస్త్రీలు వచ్చారు", "ఈరోజు ఎంత ఖర్చు అయింది"] },
+};
+// "2 mason chale gaye": people left. Attendance counts who came, so ask for that.
+const LEFT = {
+  hi: { text: "Hazri mein aaye hue log likhte hain. Kitne aaye, woh boliye.",
+    examples: ["aaj 5 mason aaye", "aaj 3 helper aaye"] },
+  en: { text: "Attendance counts who came. Tell me how many came.",
+    examples: ["5 masons came today", "3 helpers came today"] },
+  te: { text: "హాజరులో వచ్చిన వాళ్ళనే రాస్తాము. ఎంత మంది వచ్చారో చెప్పండి.",
+    examples: ["ఈరోజు 5 మేస్త్రీలు వచ్చారు", "ఈరోజు 3 హెల్పర్లు వచ్చారు"] },
 };
 // The sentence said it has not happened: "500 nahi diya", "500 dena hai".
 const NOT_DONE = {
@@ -66,6 +76,15 @@ const NOT_DONE = {
     examples: ["gave Ramesh 500 advance"] },
   te: { text: "ఇది ఇంకా జరగలేదు, అందుకే సేవ్ చేయలేదు. డబ్బు ఇచ్చాక చెప్పండి.",
     examples: ["రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను"] },
+};
+// "2 bag cement kam aaya": the delivery was short. That is not money spent.
+const SHORT = {
+  hi: { text: "Kam aaya maal kharcha nahi hai, isliye save nahi kiya. Jitna maal aaya aur jitne paise diye, woh boliye.",
+    examples: ["Balaji Traders se 8 bag cement 3200 mein"] },
+  en: { text: "Goods that came short are not money spent, so nothing was saved. Tell me what came and what you paid.",
+    examples: ["8 bags cement from Balaji Traders for 3200"] },
+  te: { text: "తక్కువ వచ్చిన సరుకు ఖర్చు కాదు, అందుకే సేవ్ చేయలేదు. ఎంత వచ్చింది, ఎంత ఇచ్చారో చెప్పండి.",
+    examples: ["బాలాజీ ట్రేడర్స్ నుండి 8 బస్తాల సిమెంట్ 3200"] },
 };
 const T_NAV = {
   opening: { hi: "{screen} khol raha hoon.", en: "Opening {screen}.", te: "{screen} తెరుస్తున్నాను." },
@@ -969,7 +988,7 @@ function runWorkerCommand(cmd, heard, { voice, id }, lang, say) {
 /** The sentence was not something we can record: say so, and show what to say instead. */
 function showUnclear(result, heard, { voice }) {
   const lang = langCode(result.language);
-  const table = result.reason === "not_done" ? NOT_DONE : UNCLEAR;
+  const table = { not_done: NOT_DONE, left: LEFT, short: SHORT }[result.reason] || UNCLEAR;
   const msg = table[lang] || table.hi;
   showLive("");
   lastAnswer.text = msg.text;
