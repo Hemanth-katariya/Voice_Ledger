@@ -302,7 +302,8 @@ function applyRole() {
   const owner = me.role === "owner";
   $("user-chip").hidden = !me.logins;
   $("user-name").textContent = me.name;
-  $("user-role").textContent = owner ? tr("Owner") : tr("Munshi");
+  // "Owner / Owner" says nothing twice: the second line says what the person can do.
+  $("user-role").textContent = owner ? tr("Full access") : tr("Munshi");
   $("user-avatar").textContent = initials(me.name);
   $("account-block").hidden = !me.logins;
   $("acct-avatar").textContent = initials(me.name);
@@ -313,7 +314,8 @@ function applyRole() {
     : tr("You can add entries and fix today's. Ask the owner to change earlier days.");
   $("team-block").hidden = !(owner && me.logins);
   $("security-block").hidden = !(owner && me.logins);
-  $("hello").textContent = me.logins ? `Namaste, ${me.name} 🙏` : "Namaste 🙏";
+  const who = owner && me.name === "Owner" ? "Maalik" : me.name;
+  $("hello").textContent = me.logins ? `Namaste, ${who} 🙏` : "Namaste 🙏";
 }
 
 async function loadSession() {
@@ -557,7 +559,31 @@ function renderToday(data) {
     .map((t) => `${t.count} ${t.trade}`)
     .concat(data.attendance.named ? [tr("{n} by name").replace("{n}", data.attendance.named)] : [])
     .join(" · ");
+  renderSplit(data.by_category || {}, data.spent_today);
   renderEntries(data.entries);
+}
+
+// "Where today's money went": one bar split by type, with the amounts under it.
+const SPLIT = [
+  ["material", "🧱", "Material"], ["advance", "🤝", "Advance"], ["wage", "💵", "Wages"],
+  ["expense", "🧾", "Expense"], ["shop_payment", "🏪", "Paid to shop"],
+];
+
+function renderSplit(byType, total) {
+  const parts = SPLIT.filter(([key]) => (byType[key] || 0) > 0);
+  $("split-card").hidden = !total || !parts.length;
+  if ($("split-card").hidden) return;
+  $("split-bar").replaceChildren(...parts.map(([key]) => {
+    const seg = el("span", `seg seg-${key}`);
+    seg.style.width = `${Math.max(2, (byType[key] / total) * 100)}%`;   // CSSOM: allowed by the CSP
+    return seg;
+  }));
+  $("split-legend").replaceChildren(...parts.map(([key, icon, label]) => {
+    const li = el("li");
+    li.append(el("span", `dot seg-${key}`), el("span", "split-name", `${icon} ${tr(label)}`),
+      el("b", null, rupees(byType[key])));
+    return li;
+  }));
 }
 
 function renderStatus(status) {
@@ -2544,6 +2570,12 @@ function init() {
     btn.addEventListener("click", () => goScreen(btn.dataset.screen));
   });
   $("more-close").addEventListener("click", closeMore);
+  $("say-chips").addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".say");
+    if (!chip) return;
+    $("type-input").value = chip.textContent.trim();
+    $("type-form").requestSubmit();                 // the same path as typing it: card, read-back, yes
+  });
   $("more-sheet").addEventListener("click", (ev) => { if (ev.target === $("more-sheet")) closeMore(); });
   document.querySelector("[data-home]").addEventListener("click", (ev) => { ev.preventDefault(); goScreen("Home"); });
   $("user-chip").addEventListener("click", () => goScreen("Settings"));

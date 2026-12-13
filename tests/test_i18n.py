@@ -14,6 +14,8 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 
 # Owner-only or technical text that stays English on purpose
 LEFT_ENGLISH = {
+    "Ramesh ko 500 advance diya", "Balaji se 3 bag cement 1200 mein", "aaj 5 mason aaye",   # sentences to say
+    "aaj kitna kharcha hua?", "Ramesh ne 500 wapas kiye", "2 mason kam karo",
     "O", "Ravi", "Voice Ledger · by BuildLedger", "by BuildLedger", "ℹ️", "⚙️", "📜", "📲",   # brand, sample name, icons
     "Voice Ledger", "–", "Hindi", "English", "Telugu", "Demo Site", "Ramesh, Balaji, cement…", "0",
     "cement, sand, chai…", "—", "bag, trolley…", "UPI", "(Advance ya mazdoori?)", "←", "తెలుగు",

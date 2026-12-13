@@ -740,6 +740,22 @@ const DICT = {
  "Remove": {
   "hi": "Hataiye",
   "te": "తొలగించండి"
+ },
+ "Where today's money went": {
+  "hi": "Aaj paisa kahan gaya",
+  "te": "ఈరోజు డబ్బు ఎక్కడికి వెళ్ళింది"
+ },
+ "Try saying": {
+  "hi": "Aise boliye",
+  "te": "ఇలా చెప్పి చూడండి"
+ },
+ "Tap one to try it, or say your own. Nothing is saved until you say yes.": {
+  "hi": "Kisi ko dabaiye ya apna boliye. Haan kahe bina kuch save nahi hota.",
+  "te": "ఒకదాన్ని నొక్కండి లేదా మీదే చెప్పండి. మీరు అవును అనే వరకు ఏదీ సేవ్ కాదు."
+ },
+ "Full access": {
+  "hi": "Poora access",
+  "te": "పూర్తి అనుమతి"
  }
 };
 /*END*/

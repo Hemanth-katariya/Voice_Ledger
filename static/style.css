@@ -115,16 +115,50 @@ body[data-role="munshi"] [data-owner] { display: none !important; }
   background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 2px; position: relative; border: 1px solid var(--line);
 }
-.tile::before { font-size: 20px; line-height: 1; margin-bottom: 6px; }
+.tile::before {
+  font-size: 18px; line-height: 1; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--bg); margin-bottom: 8px;
+}
 .tile:nth-child(1)::before { content: "💸"; }
 .tile:nth-child(2)::before { content: "💰"; }
 .tile:nth-child(3)::before { content: "👷"; }
-.tile:last-child { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
-.tile:last-child::before { margin: 0; }
+/* Every tile is the same column: icon, label, value, then the small line under it.
+   (The workers line used to be laid out sideways and spilled out of its tile on laptops.) */
+.tile { min-width: 0; overflow: hidden; }
+.tile:last-child { grid-column: 1 / -1; }
 .tile-label { font-size: 16px; font-weight: 700; color: var(--ink-2); }
-.tile-value { font-size: 30px; font-weight: 850; letter-spacing: -0.02em; }
+.tile-value { font-size: 30px; font-weight: 850; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
 .tile-value.negative { color: var(--red); }
-.tile-sub { font-size: 16px; color: var(--muted); font-weight: 600; flex-basis: 100%; }
+.tile-sub { font-size: 15px; color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
+.tile-sub:empty { display: none; }
+
+/* ---------------------------------------------------------------- home cards: money split, try saying */
+.home-card {
+  background: var(--card); border-radius: 20px; padding: 16px 18px; box-shadow: var(--shadow); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.card-title { margin: 0; font-size: 17px; font-weight: 850; }
+.split-bar { display: flex; height: 14px; border-radius: 99px; overflow: hidden; background: #eceae5; gap: 2px; }
+.split-bar .seg { height: 100%; }
+.seg-material { background: var(--orange); }
+.seg-advance { background: var(--char); }
+.seg-wage { background: var(--green); }
+.seg-expense { background: #d9a93a; }
+.seg-shop_payment { background: var(--blue); }
+.split-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.split-legend li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; }
+.split-legend .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.split-legend .split-name { flex: 1; min-width: 0; color: var(--ink-2); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split-legend b { white-space: nowrap; }
+.say-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.say {
+  font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); background: var(--orange-l);
+  border: 1px solid #f6cfae; border-radius: 999px; padding: 9px 14px; min-height: 44px; text-align: left;
+}
+.say::before { content: "🎙 "; }
+.say:hover { border-color: var(--orange); }
+.say:active { transform: scale(0.98); }
+.say-card .note { margin: 0; }
 
 /* ---------------------------------------------------------------- mic */
 .mic-area {
@@ -496,7 +530,8 @@ body.sheet-open { overflow: hidden; }
   #view-home > .home-main { grid-column: 1; }
   #view-home > .entries { grid-column: 2; }
   .home-main .tiles { grid-template-columns: repeat(3, 1fr); }
-  .home-main .tile:last-child { grid-column: auto; flex-direction: column; }
+  .home-main .tile:last-child { grid-column: auto; }
+  .home-main .tile-value { font-size: 28px; }
   .home-main .mic { width: 160px; height: 160px; }
   .home-main .mic svg { width: 74px; height: 74px; }
   .tabbar { left: 50%; right: auto; transform: translateX(-50%); width: 560px; bottom: 14px; border-radius: 24px;
