@@ -4,7 +4,7 @@
 
 Built for the Scaler x Wispr Flow **"India Runs on Voice"** hackathon (theme: Livelihoods and small business).
 
-**Live demo:** https://65-2-57-111.sslip.io (open in Chrome; it runs in no-key mode with sample data).
+**Live demo:** https://65-2-57-111.sslip.io (open in Chrome). The link opens the product page, which has a box to try a sentence without signing in. **Open the app** asks for the site PIN. The live server uses Sarvam for speech and, when the rules are unsure, for understanding.
 
 ## A two-minute demo
 
@@ -17,7 +17,7 @@ Built for the Scaler x Wispr Flow **"India Runs on Voice"** hackathon (theme: Li
 7. **Show the safety net:** a ₹40,000 bill for 10 bags of cement is flagged as too high; every edit keeps the old version; the CSV opens in Excel.
 8. **Switch the language** in Settings to Telugu or Hindi, and add the app to the home screen.
 
-Why voice wins here: the munshi's hands are dusty, the sun is bright, he speaks three languages in one sentence, and he cannot type on a phone mid-task. About 95% of 166 unscripted test sentences were understood with **no AI at all**, so the app keeps working with no internet key and no cloud model.
+Why voice wins here: the munshi's hands are dusty, the sun is bright, he speaks three languages in one sentence, and he cannot type on a phone mid-task. The rule parser reads all 397 sentences in the test bank with **no AI at all**, so the app keeps working with no key and no cloud model.
 
 ## The problem
 
@@ -35,7 +35,7 @@ cd Voice_Ledger
 docker compose up
 ```
 
-Open **http://localhost:3000** in **Chrome** (voice in no-key mode uses Chrome's built-in speech recognition; any browser can use the typing box).
+Open **http://localhost:3000** in **Chrome**. You see the product page; press **Open the app** (or go to http://localhost:3000/app). With no `APP_PIN` there is no sign-in. Voice in no-key mode uses Chrome's built-in speech recognition; any browser can use the typing box.
 
 The first start creates a demo site with three workers, two shops and about eight entries for today and yesterday, so the home screen is never empty. Data is kept in a Docker volume. To start again from the demo data: `docker compose down -v` and then `docker compose up`.
 
@@ -74,6 +74,8 @@ Tap the mic and speak, or type them in the box under the mic.
 | cement pe kitna kharcha hua / material kitna aaya | Spending on one item or kind |
 | sabse zyada kharcha kis pe hua | The biggest spending this week |
 | kitna udhaar baaki hai | Udhaar owed to all shops |
+| Ramesh ne 500 wapas kiye | Ramesh returns advance: cash in hand goes up and his advance total goes down |
+| 2 mason kam karo | Takes 2 off today's mason count. Refused if fewer are marked |
 | last entry delete karo / nahi 600 tha | Deletes the last entry, or changes its amount. Asks first, and does nothing on "nahi" |
 | ledger kholo / settings / summary bhejo | Opens a screen, or the summary ready to share on WhatsApp |
 | hello, kya haal hai | Not an entry: the app says *"Samjha nahi"* and shows what to say |
@@ -82,7 +84,9 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 
 ## What's in the app
 
-- **Today:** site name and date; tiles for Spent today, Cash in hand and Workers present; a big mic; today's entries (tap one to edit).
+- **Product page** (`/`): the problem, how it works, a screen recording of the app, security, and a "try a sentence" box that uses the rules only, sample names, and saves nothing.
+- **Owner and munshi logins:** see Security below.
+- **Today** (`/app`): site name and date; tiles for Spent today, Cash in hand and Workers present; a big mic; where today's money went; example sentences to tap; today's entries (tap one to edit). A bottom bar moves between Today, Ledger, People and More.
 - **Confirm card:** what was heard, the fields, read-back aloud, voice yes/no, questions for anything missing, and Fix by voice.
 - **Entry types:** advance, wages, material, expense, paid to shop, cash received, attendance. Money to a saved shop (or a name like "Gupta Hardware") is a shop payment and lowers udhaar; it is not counted again as spending. Money to a worker with no "advance" or "mazdoori" in the sentence gets the question *"Advance ya mazdoori?"*, answered by voice or with one tap.
 - **Ledger:** every entry, newest first, grouped by day. Filter by date and type, and search by name or item (for example *रमेश* finds Ramesh). Tap an entry to edit or delete it.
@@ -101,8 +105,19 @@ At the read-back, say **haan / ok / theek hai / save** to save, **nahi** to say 
 - **No internet:** a banner says so. An entry already on the confirm card can still be saved: it waits on the phone, is shown as "waiting to be sent", and goes to the server when the connection returns. Understanding a new sentence still needs the server.
 - **"Kal" entries:** "kal 3 mason aaye the" or "Ramesh ko kal 500 advance diya" are saved on yesterday's date, shown on the card with a "Use today" button.
 - **Demo reset:** Settings has a "Reset to demo data" button for events, off unless `DEMO_RESET=on` is set (see below).
-- **Site PIN:** with `APP_PIN` set, a phone types the PIN once (like a UPI PIN, no email or password) and is remembered for a year, at the site or at home. Without the PIN nobody can see the ledger, add to it or use the AI. Settings > "Lock this phone" signs one phone out; changing `APP_PIN` signs them all out. Wrong tries are limited (5 per phone per 10 minutes, 50 an hour for everyone). With no `APP_PIN` (a fresh clone) there is no PIN screen.
+- **Sign-in:** with `APP_PIN` set, the owner signs in with it, and each munshi with their own PIN added in Settings. With no `APP_PIN` (a fresh clone) there is no sign-in screen and everyone is the owner.
 - **AI cost control:** the rule parser answers first when it is sure (amount said, nothing missing, a saved name); only unclear sentences go to the AI. Each phone is also limited to 20 AI calls a minute and the site to 1,500 a day; past that the app quietly uses browser speech and the rules.
+
+## Security
+
+With `APP_PIN` set:
+
+- **Two roles.** The owner can do everything. A munshi adds entries and fixes today's, but cannot change or delete earlier days, download the ledger, change settings or daily rates, or manage logins. The server enforces this.
+- **PINs.** Munshi PINs are stored only as salted scrypt hashes; easy PINs like 1234 are refused. Wrong tries are limited (5 per phone per 10 minutes, 50 an hour for everyone).
+- **Sessions** are signed, `HttpOnly`, `SameSite=Strict` cookies that expire after 30 days. The owner can remove a munshi or sign out all other phones at once; changing `APP_PIN` signs everyone out.
+- **Who did what:** every entry records who made it, edits and deletes keep the old version, and the owner has an activity log (sign-ins, wrong PINs, changes, exports).
+
+Always on: Content Security Policy, HSTS over HTTPS, no framing, a permissions policy that allows only the microphone, cross-site changes refused, request size limits, no public API docs, and `/.well-known/security.txt`. A backup of the database is made daily.
 
 ## No-key mode and key mode
 
@@ -128,7 +143,7 @@ All are optional. With none set, the app runs in no-key mode. They are listed wi
 | `GEMINI_API_KEY` | Google AI Studio key: Gemini, used if Sarvam understanding fails | not set: rules |
 | `SITE_NAME` | Site name shown on the home screen (can also be changed in Settings) | `Demo Site` |
 | `DB_PATH` | SQLite file location (only change it when running outside Docker) | `/data/ledger.db` |
-| `APP_PIN` | Site PIN (digits). Each phone types it once; changing it signs every phone out | not set: no PIN |
+| `APP_PIN` | Owner PIN (digits). Turns sign-in on; changing it signs every phone out | not set: no sign-in |
 | `DEMO_RESET` | Set to `on` to enable Settings > "Reset to demo data", which erases everything and restores the demo ledger. Leave it empty on any site with real records | off |
 | `AI_LIMIT_PER_MINUTE` | Most AI calls (speech or understanding) one phone may make per minute | `20` |
 | `AI_LIMIT_PER_DAY` | Most AI calls for the whole site per day | `1500` |
@@ -156,7 +171,7 @@ A key left as its `.env.example` placeholder (`your-...-here`) counts as not set
 - **Backend:** Python 3.12, FastAPI, uvicorn, SQLite (built-in `sqlite3`), `httpx` for Sarvam and Gemini.
 - **Frontend:** plain HTML, CSS and JavaScript, with no build step. Web Speech API, `speechSynthesis` and MediaRecorder.
 - **Packaging:** one Docker container, port 3000, data on a named volume.
-- **Design:** mobile first for one hand in bright sun. Body text is at least 18px, contrast is high, touch targets are big, and width is capped at about 480px on a laptop.
+- **Design:** mobile first for one hand in bright sun, with high contrast and big touch targets; wider two-column layout on a laptop.
 
 ```
 app/
@@ -164,14 +179,14 @@ app/
   parser.py    rule-based parser          lexicon.py  keyword and number lists (Roman, Devanagari, Telugu)
   names.py     name matching (रमेश = Ramesh, Balaji = Balaji Traders)
   ai.py        Sarvam speech, Sarvam then Gemini parsing, fallback chain
-  auth.py      site PIN, signed pass, wrong-try and AI usage limits
+  auth.py      logins, roles, hashed PINs, signed sessions, wrong-try and AI usage limits
   entries.py   checking, saving, editing, warnings
   answers.py   spoken answers in Hindi, Telugu, English
   reports.py   totals shared by tiles, answers and People
   summary.py   WhatsApp summary
   db.py        schema, settings, seed data
-static/        index.html, style.css, app.js
-tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages, PIN,
+static/        landing.html/css/js (product page), index.html, style.css, app.js, i18n.js
+tests/         parser, API, ledger, AI (with a fake HTTP layer), answers, people, warnings, wages, PIN, security,
                and the off-script sentence bank (offscript_sentences.py, score_offscript.py)
 ```
 
@@ -186,7 +201,11 @@ Score the rule parser (no AI) on the bank of unscripted sentences: `python tests
 ## API
 
 ```
-GET    /api/session           {pin_required, unlocked}    POST /api/pin {pin}    POST /api/pin/lock
+GET    /api/session           {pin_required, unlocked, user}    POST /api/pin {pin}    POST /api/pin/lock
+POST   /api/try               {text} public try-it box: rules only, saves nothing
+GET    /api/users             POST /api/users {name, pin}   DELETE /api/users/{id}   owner only
+POST   /api/sessions/revoke   owner only: sign out all other phones
+GET    /api/activity          owner only: who did what
 GET    /api/status            modes, site name, which keys are set (true/false only)
 POST   /api/transcribe        audio -> {text, language}; 400 "SARVAM_API_KEY not set" without a key
 POST   /api/parse             {text, language} -> entries or a question
@@ -215,14 +234,12 @@ GET    /api/settings          PUT /api/settings  site name
 - Saving offline works only for an entry already on the card (the sentence is understood by the server); the entry's time is the time it was sent.
 - Hindi labels are in Roman script (the same as the spoken Hindi); Telugu labels are in Telugu script.
 - Telugu without a key is best effort (basic words and numbers).
-- One site per install, with one shared PIN: the app does not yet know which person made an entry.
+- One site per install. PINs are short, so the lockout matters; there is no second factor yet, and the database backups stay on the same server.
 
 ## Next steps
 
 - A service worker so the app itself opens with no signal, and rule-based understanding on the phone.
-- Hindi and Telugu labels for every button, not only the spoken words.
-- Several sites under one owner, each with its own munshi and a PIN per person, so every entry shows who made it and only the owner can delete.
-- Offline-first: save on the phone with no signal, sync later.
+- Several sites under one owner, and off-site backups.
 - Photo of the bill attached to a material entry.
 - An automatic daily WhatsApp summary to the owner, and alerts for unusual spending.
 - Tuning with real Sarvam speech in noisy site conditions, and more Telugu.
