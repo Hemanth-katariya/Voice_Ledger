@@ -14,6 +14,7 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 
 # Owner-only or technical text that stays English on purpose
 LEFT_ENGLISH = {
+    "O", "Ravi", "Voice Ledger · by BuildLedger", "by BuildLedger", "ℹ️", "⚙️", "📜", "📲",   # brand, sample name, icons
     "Voice Ledger", "–", "Hindi", "English", "Telugu", "Demo Site", "Ramesh, Balaji, cement…", "0",
     "cement, sand, chai…", "—", "bag, trolley…", "UPI", "(Advance ya mazdoori?)", "←", "తెలుగు",
     "Demo only: reset the ledger", "Reset to demo data", "Erase everything and restore the demo data?",
@@ -90,7 +91,7 @@ class I18nTest(unittest.TestCase):
             config.DB_PATH = os.path.join(tmp, "ledger.db")
             try:
                 with TestClient(app) as client:
-                    page = client.get("/").text
+                    page = client.get("/app").text
                     self.assertRegex(page, r'/static/i18n\.js\?v=[0-9a-f]{10}')
                     self.assertEqual(client.get("/static/i18n.js").status_code, 200)
             finally:

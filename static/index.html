@@ -3,34 +3,55 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f3d2e">
+  <meta name="theme-color" content="#1f2a30">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Voice Ledger">
-  <title>Voice Ledger</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%99%3C/text%3E%3C/svg%3E">
+  <title>Voice Ledger · by BuildLedger</title>
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <div id="pin-screen" class="pin-screen" hidden>
     <form id="pin-form" class="pin-box" autocomplete="off">
-      <h1 class="pin-title">Voice Ledger</h1>
-      <label for="pin-input" class="pin-label">Enter the site PIN</label>
+      <div class="pin-brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span>
+        <span class="brand-text"><strong>Voice Ledger</strong><small>by BuildLedger</small></span>
+      </div>
+      <h1 class="pin-title">Sign in to your site</h1>
+      <label for="pin-input" class="pin-label">Your PIN</label>
       <input id="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12"
              autocomplete="current-password" required>
       <p id="pin-error" class="banner banner-error" role="alert" hidden></p>
-      <button type="submit" id="pin-go" class="btn btn-save">Open</button>
-      <p class="note">You type it once on this phone. Ask the site owner for the PIN.</p>
+      <button type="submit" id="pin-go" class="btn btn-save">Sign in</button>
+      <ul class="pin-help">
+        <li><b>Owner:</b> use the site PIN.</li>
+        <li><b>Munshi:</b> use the PIN the owner gave you.</li>
+      </ul>
+      <p class="pin-safe">🔒 Your PIN is checked on the server and never stored on this phone. After 5 wrong tries the phone waits 10 minutes.</p>
+      <a class="pin-back" href="/">← What is Voice Ledger?</a>
     </form>
   </div>
+
+  <header class="appbar">
+    <a class="appbar-brand" href="#" data-home aria-label="Voice Ledger, today">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span>
+      <span class="brand-text"><strong>Voice Ledger</strong><small>by BuildLedger</small></span>
+    </a>
+    <button type="button" id="user-chip" class="user-chip" hidden aria-label="Your account">
+      <span class="user-avatar" id="user-avatar" aria-hidden="true">O</span>
+      <span class="user-text"><b id="user-name">Owner</b><small id="user-role">Owner</small></span>
+    </button>
+  </header>
+
   <div class="app">
    <main id="view-home" class="view">
-    <header class="top">
-      <h1 class="product">Voice Ledger</h1>
-      <p class="tagline">Speak your site expenses in Hindi, Telugu or English</p>
-      <p class="date"><span id="site-name"></span><span id="today-date"></span></p>
+    <header class="top hero-top">
+      <p class="hello" id="hello">Namaste 🙏</p>
+      <h1 class="product">Today at <span id="site-name"></span></h1>
+      <p class="date"><span id="today-date"></span></p>
     </header>
 
     <div id="offline-banner" class="banner banner-warn" role="status" hidden>
@@ -98,16 +119,13 @@
       </form>
     </section>
 
-    <nav class="nav" aria-label="Screens">
-      <button type="button" class="nav-btn" data-screen="Ledger">Ledger</button>
-      <button type="button" class="nav-btn" data-screen="People">People</button>
-      <button type="button" class="nav-btn" data-screen="Daily summary">Daily summary</button>
-      <button type="button" class="nav-btn" data-screen="Settings">Settings</button>
-    </nav>
     </div>
 
     <section class="entries" aria-labelledby="entries-title">
-      <h2 id="entries-title">Today's entries</h2>
+      <div class="entries-head">
+        <h2 id="entries-title">Today's entries</h2>
+        <button type="button" class="link-btn nav-btn" data-screen="Ledger">See all →</button>
+      </div>
       <ul id="entry-list" class="entry-list"></ul>
       <p id="entries-empty" class="empty" hidden>No entries yet today. Tap the mic to add one.</p>
     </section>
@@ -156,7 +174,7 @@
     </div>
 
     <p id="ledger-summary" class="ledger-summary" aria-live="polite"></p>
-    <a id="ledger-export" class="btn btn-light export-link" href="/api/export.csv" download>⬇ Download for Excel (CSV)</a>
+    <a id="ledger-export" class="btn btn-light export-link" href="/api/export.csv" download data-owner>⬇ Download for Excel (CSV)</a>
     <div id="ledger-error" class="banner banner-error" hidden></div>
     <div id="ledger-list" class="ledger-list"></div>
     <p id="ledger-empty" class="empty" hidden>No entries match. Try another date or clear the search.</p>
@@ -223,7 +241,54 @@
       </div>
     </header>
 
-    <form id="settings-form" class="settings-block" autocomplete="off">
+    <div id="account-block" class="settings-block account-block" hidden>
+      <span class="label">Your account</span>
+      <div class="account-row">
+        <span class="user-avatar user-avatar-lg" id="acct-avatar" aria-hidden="true">O</span>
+        <div>
+          <p class="acct-name" id="acct-name">Owner</p>
+          <p class="acct-role" id="acct-role">Owner · full access</p>
+        </div>
+      </div>
+      <p class="note" id="acct-can"></p>
+      <button type="button" id="lock-btn" class="btn btn-light">🔒 Sign out of this phone</button>
+    </div>
+
+    <div id="team-block" class="settings-block" data-owner hidden>
+      <span class="label">👥 Team logins</span>
+      <p class="note">Give each munshi their own PIN. They can add entries and fix today's, but cannot change earlier days, download the ledger or change settings. Every entry shows who made it.</p>
+      <ul id="team-list" class="team-list"></ul>
+      <form id="team-form" class="team-form" autocomplete="off">
+        <div class="field-row">
+          <div class="field">
+            <label for="team-name">Munshi name</label>
+            <input id="team-name" type="text" maxlength="40" placeholder="Ravi" required>
+          </div>
+          <div class="field">
+            <label for="team-pin">PIN (4–8 digits)</label>
+            <input id="team-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8"
+                   autocomplete="new-password" required>
+          </div>
+        </div>
+        <p id="team-error" class="banner banner-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-dark">+ Add munshi login</button>
+      </form>
+    </div>
+
+    <div id="security-block" class="settings-block" data-owner hidden>
+      <span class="label">🛡 Security</span>
+      <ul class="sec-list">
+        <li>✓ PINs stored only as salted hashes</li>
+        <li>✓ 5 wrong tries locks a phone for 10 minutes</li>
+        <li>✓ Sessions signed, expire after 30 days</li>
+        <li>✓ Every change kept with who made it</li>
+      </ul>
+      <button type="button" id="activity-btn" class="btn btn-light">📜 Activity log</button>
+      <button type="button" id="revoke-btn" class="btn btn-danger-light">📵 Sign out all other phones</button>
+      <p class="note">Use this if a phone is lost or a munshi leaves. Everyone else must sign in again; this phone stays signed in.</p>
+    </div>
+
+    <form id="settings-form" class="settings-block" data-owner autocomplete="off">
       <div class="field">
         <label for="set-site">Site name</label>
         <input id="set-site" type="text" maxlength="60" placeholder="Demo Site">
@@ -268,13 +333,7 @@
       <p class="note">After each save the app says "Agla?" and listens again, so you can speak many entries in a row. Say "bas" or "stop" to end. It also stops after one silent wait.</p>
     </div>
 
-    <div id="lock-block" class="settings-block" hidden>
-      <span class="label">Site PIN</span>
-      <p class="note">This phone remembers the PIN. Lock it if the phone is shared or lost: the PIN is asked again next time.</p>
-      <button type="button" id="lock-btn" class="btn btn-light">🔒 Lock this phone</button>
-    </div>
-
-    <div class="settings-block settings-demo">
+    <div class="settings-block settings-demo" data-owner>
       <span class="label">Demo only: reset the ledger</span>
       <p class="note">Erases every entry, attendance record, worker and shop, then brings back the demo data. Use it between judges. Never on a site with real records.</p>
       <p id="reset-off" class="note" hidden>Turned off on this server. Set <code>DEMO_RESET=on</code> in the server settings to use it.</p>
@@ -294,6 +353,44 @@
       <p class="note">Keys are set in the <code>.env</code> file on the server, never in the app. Without keys the app uses Chrome's voice and basic rules.</p>
     </div>
    </section>
+
+   <!-- Activity log (owner) -->
+   <section id="view-activity" class="view" aria-labelledby="activity-title" hidden>
+    <header class="top top-row">
+      <a href="#" class="back-btn" aria-label="Back">←</a>
+      <div>
+        <h1 id="activity-title">Activity log</h1>
+        <p class="date">Who signed in, added, changed or deleted what</p>
+      </div>
+    </header>
+    <div id="activity-alert" class="banner banner-warn" role="status" hidden></div>
+    <div id="activity-error" class="banner banner-error" hidden></div>
+    <ul id="activity-list" class="activity-list"></ul>
+    <p id="activity-empty" class="empty" hidden>Nothing yet.</p>
+   </section>
+  </div>
+
+  <nav class="tabbar" aria-label="Screens">
+    <button type="button" class="nav-btn tab" data-screen="Home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 11h3v9h6v-6h2v6h6v-9h3z"/></svg><span>Today</span></button>
+    <button type="button" class="nav-btn tab" data-screen="Ledger">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zm2 5v2h10V8zm0 4v2h10v-2zm0 4v2h7v-2z"/></svg><span>Ledger</span></button>
+    <button type="button" class="nav-btn tab tab-mic" data-screen="Mic" aria-label="Speak an entry">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+    <button type="button" class="nav-btn tab" data-screen="People">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 13c-4 0-7 2-7 4.5V20h14v-2.5C16 15 13 13 9 13zm8 0c-.6 0-1.2.1-1.7.2A5.6 5.6 0 0 1 18 17.5V20h4v-2.5c0-2.5-2.2-4.5-5-4.5z"/></svg><span>People</span></button>
+    <button type="button" class="nav-btn tab" data-screen="More">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg><span>More</span></button>
+  </nav>
+
+  <div id="more-sheet" class="sheet more-sheet" role="dialog" aria-modal="true" aria-label="More" hidden>
+    <div class="sheet-inner more-inner">
+      <button type="button" class="more-item nav-btn" data-screen="Daily summary"><span>📲</span><b>Daily summary</b><small>Share the day on WhatsApp</small></button>
+      <button type="button" class="more-item nav-btn" data-screen="Settings"><span>⚙️</span><b>Settings</b><small>Account, team, voice, language</small></button>
+      <button type="button" class="more-item nav-btn" data-screen="Activity" data-owner><span>📜</span><b>Activity log</b><small>Who did what, and when</small></button>
+      <a class="more-item" href="/"><span>ℹ️</span><b>About Voice Ledger</b><small>What it does and how it keeps data safe</small></a>
+      <button type="button" class="btn btn-light" id="more-close">Close</button>
+    </div>
   </div>
 
   <!-- Confirm card -->

@@ -286,7 +286,140 @@ async function onPinSubmit(ev) {
 
 async function lockThisPhone() {
   try { await fetch("/api/pin/lock", { method: "POST", cache: "no-store" }); } catch { /* offline */ }
-  showPinScreen();
+  location.reload();                   // start clean: nothing of the last user's screen stays
+}
+
+// ---------------------------------------------------------------- who is signed in
+// The server decides what each role may do; this only hides buttons a munshi cannot use.
+const me = { name: "Owner", role: "owner", logins: false };
+
+function initials(name) {
+  return (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+}
+
+function applyRole() {
+  document.body.dataset.role = me.role;
+  const owner = me.role === "owner";
+  $("user-chip").hidden = !me.logins;
+  $("user-name").textContent = me.name;
+  $("user-role").textContent = owner ? tr("Owner") : tr("Munshi");
+  $("user-avatar").textContent = initials(me.name);
+  $("account-block").hidden = !me.logins;
+  $("acct-avatar").textContent = initials(me.name);
+  $("acct-name").textContent = me.name;
+  $("acct-role").textContent = owner ? tr("Owner · full access") : tr("Munshi · site entries");
+  $("acct-can").textContent = owner
+    ? tr("You can change any day, download the ledger, add munshi logins and read the activity log.")
+    : tr("You can add entries and fix today's. Ask the owner to change earlier days.");
+  $("team-block").hidden = !(owner && me.logins);
+  $("security-block").hidden = !(owner && me.logins);
+  $("hello").textContent = me.logins ? `Namaste, ${me.name} 🙏` : "Namaste 🙏";
+}
+
+async function loadSession() {
+  try {
+    const res = await fetch("/api/session", { cache: "no-store" });
+    const s = await res.json();
+    me.logins = Boolean(s.pin_required);
+    if (s.user) { me.name = s.user.name; me.role = s.user.role; }
+  } catch { /* offline: keep the defaults; the server still checks every request */ }
+  applyRole();
+}
+
+// ---------------------------------------------------------------- team logins (owner)
+function confirmTwice(btn, label, action) {
+  // First tap arms the button, second tap within 4 s does it. No browser confirm() pop-ups.
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; return action(); }
+  btn.dataset.armed = "1";
+  btn.textContent = tr("Tap again to confirm");
+  setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = label; } }, 4000);
+  return null;
+}
+
+function whenText(iso) {
+  if (!iso) return tr("never");
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
+async function loadTeam() {
+  if (!(me.logins && me.role === "owner")) return;
+  try {
+    const data = await api("GET", "/api/users");
+    $("team-list").replaceChildren(...data.users.map((u) => {
+      const li = el("li", "team-row");
+      li.append(el("span", "user-avatar", initials(u.name)));
+      const text = el("span", "team-text");
+      text.append(el("b", null, u.name),
+        el("small", null, u.role === "owner" ? tr("Owner · site PIN") : `${tr("Munshi")} · ${tr("last sign-in")} ${whenText(u.last_login)}`));
+      li.append(text);
+      if (u.role !== "owner") {
+        const label = tr("Remove");
+        const rm = el("button", "btn btn-danger-light btn-sm", label);
+        rm.type = "button";
+        rm.setAttribute("aria-label", `${tr("Remove")} ${u.name}`);
+        rm.addEventListener("click", () => confirmTwice(rm, label, async () => {
+          try { await api("DELETE", `/api/users/${u.id}`); toast(`${u.name}: ${tr("login removed, phone signed out")} ✓`); loadTeam(); }
+          catch (err) { toast(err.message, 4000); }
+        }));
+        li.append(rm);
+      }
+      return li;
+    }));
+  } catch (err) {
+    if (!err.pin) toast(err.message, 4000);
+  }
+}
+
+async function addTeamMember(ev) {
+  ev.preventDefault();
+  const name = $("team-name").value.trim(), pin = $("team-pin").value.trim();
+  $("team-error").hidden = true;
+  try {
+    await api("POST", "/api/users", { name, pin });
+    $("team-name").value = ""; $("team-pin").value = "";
+    toast(`${name}: ${tr("can now sign in with their PIN")} ✓`, 3500);
+    loadTeam();
+  } catch (err) {
+    $("team-error").textContent = err.message;
+    $("team-error").hidden = false;
+  }
+}
+
+async function revokeAll() {
+  try {
+    await api("POST", "/api/sessions/revoke");
+    toast(tr("Every other phone is signed out ✓"), 3500);
+  } catch (err) { toast(err.message, 4000); }
+}
+
+// ---------------------------------------------------------------- activity log (owner)
+const ACTIVITY_ICONS = { login: "🔓", login_failed: "⛔", logout: "🔒", entry_added: "➕", entry_edited: "✏️",
+  entry_deleted: "🗑", attendance_edited: "✏️", attendance_deleted: "🗑", attendance_reduced: "➖",
+  user_added: "👤", user_removed: "🚫", signed_out_all: "📵", settings_changed: "⚙️", rate_set: "💵",
+  export: "⬇", demo_reset: "♻️" };
+
+async function loadActivity() {
+  $("activity-error").hidden = true;
+  try {
+    const data = await api("GET", "/api/activity?limit=200");
+    $("activity-alert").hidden = !data.failed_last_day;
+    $("activity-alert").textContent = `⚠ ${data.failed_last_day} ${tr("wrong PIN tries in the last 24 hours.")}`;
+    $("activity-empty").hidden = data.rows.length > 0;
+    $("activity-list").replaceChildren(...data.rows.map((r) => {
+      const li = el("li", "act" + (r.action === "login_failed" ? " act-bad" : r.action.endsWith("deleted") ? " act-warn" : ""));
+      li.append(el("span", "act-icon", ACTIVITY_ICONS[r.action] || "•"));
+      const main = el("span", "act-main");
+      main.append(el("b", null, `${tr(r.label)}${r.detail ? " · " + r.detail : ""}`),
+        el("small", null, `${r.user_name || tr("Unknown phone")}${r.role ? " (" + tr(r.role === "owner" ? "Owner" : "Munshi") + ")" : ""} · ${whenText(r.at)}`));
+      li.append(main);
+      return li;
+    }));
+  } catch (err) {
+    if (err.pin) return;
+    $("activity-error").textContent = err.message;
+    $("activity-error").hidden = false;
+  }
 }
 
 async function api(method, url, body) {
@@ -382,7 +515,8 @@ function entryRow(e) {
   if (e.type === "attendance") {
     main.append(el("span", "entry-title", `${tr("Attendance")} · ${cap(e.trade)}`));
     if (e.edits) meta.append(el("span", "badge badge-edited", "edited"));
-    meta.append(document.createTextNode("Workers present"));
+    meta.append(document.createTextNode(tr("Workers present")));
+    if (me.logins && e.created_by) meta.append(el("span", "by", ` · ${tr("by")} ${e.created_by}`));
     amount = el("span", "entry-amount count", `${e.count} ${e.count === 1 ? "person" : "people"}`);
     btn.setAttribute("aria-label", `Attendance, ${e.count} ${e.trade}. Tap to edit.`);
   } else {
@@ -394,6 +528,7 @@ function entryRow(e) {
       meta.append(document.createTextNode(`${CATEGORY_LABELS[e.category] || cap(e.category)} · `));
     }
     meta.append(document.createTextNode(formatTime(e.created_at)));
+    if (me.logins && e.created_by) meta.append(el("span", "by", ` · ${tr("by")} ${e.created_by}`));
     const isIn = e.type === "cash_in";
     amount = el("span", "entry-amount" + (isIn ? " in" : ""), (isIn ? "+" : "") + rupees(e.amount));
     btn.setAttribute("aria-label", `${entryTitle(e)}, ${rupees(e.amount)}. Tap to edit.`);
@@ -2232,7 +2367,6 @@ async function loadSettings() {
       ["Sarvam (voice + understanding)", status.keys.sarvam],
       ["Gemini (backup understanding)", status.keys.gemini],
     ];
-    $("lock-block").hidden = !status.pin_required;
     $("reset-btn").disabled = !status.demo_reset;
     $("reset-off").hidden = Boolean(status.demo_reset);
     $("reset-confirm").hidden = true;
@@ -2282,20 +2416,60 @@ const VIEWS = {
   "#ledger": { id: "view-ledger", load: () => loadLedger() },
   "#people": { id: "view-people", load: () => loadPeople() },
   "#summary": { id: "view-summary", load: () => loadSummary() },
-  "#settings": { id: "view-settings", load: () => loadSettings() },
+  "#settings": { id: "view-settings", load: () => { loadSettings(); loadTeam(); } },
+  "#activity": { id: "view-activity", load: () => loadActivity() },
 };
-const SCREEN_HASH = { Ledger: "ledger", People: "people", "Daily summary": "summary", Settings: "settings" };
+const SCREEN_HASH = { Home: "", Ledger: "ledger", People: "people", "Daily summary": "summary",
+  Settings: "settings", Activity: "activity" };
+// Which tab lights up for each screen. Summary, settings and activity live under "More".
+const TAB_OF = { "": "Home", "#ledger": "Ledger", "#people": "People", "#summary": "More",
+  "#settings": "More", "#activity": "More" };
 
 let openedFromHome = false;     // so the back arrow can use the browser's history
 
 function showView() {
-  const hash = VIEWS[location.hash] ? location.hash : "";
+  let hash = VIEWS[location.hash] ? location.hash : "";
+  if (hash === "#activity" && me.role !== "owner") hash = "";
   newFlow();                      // leaving a screen stops any voice conversation
   if (!$("card").hidden) closeCard();
+  closeMore();
   if (!hash) { openedFromHome = false; showLive(""); }
   for (const [h, view] of Object.entries(VIEWS)) $(view.id).hidden = h !== hash;
+  for (const tab of document.querySelectorAll(".tab")) {
+    if (tab.dataset.screen === TAB_OF[hash]) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
   window.scrollTo(0, 0);
   VIEWS[hash].load();
+}
+
+function openMore() {
+  $("more-sheet").hidden = false;
+  document.body.classList.add("sheet-open");
+  const first = $("more-sheet").querySelector(".more-item");
+  if (first) first.focus();
+}
+
+function closeMore() {
+  if ($("more-sheet").hidden) return;
+  $("more-sheet").hidden = true;
+  if ($("card").hidden) document.body.classList.remove("sheet-open");
+}
+
+function goScreen(screen) {
+  if (screen === "More") { openMore(); return; }
+  closeMore();
+  if (screen === "Mic") {                 // the middle tab: back to today and start listening
+    const elsewhere = Boolean(location.hash);
+    if (elsewhere) location.hash = "";
+    unlockSpeech();
+    // After the screen change has run (it stops any voice flow), not before.
+    setTimeout(onMicTap, elsewhere ? 150 : 0);
+    return;
+  }
+  openedFromHome = !location.hash;
+  if (screen === "Ledger") openLedgerFor("");   // always start with no filters
+  else location.hash = SCREEN_HASH[screen];
 }
 
 function goHome(ev) {
@@ -2360,18 +2534,23 @@ function init() {
   $("reset-no").addEventListener("click", () => { $("reset-confirm").hidden = true; $("reset-btn").focus(); });
   $("reset-yes").addEventListener("click", resetDemo);
   document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !$("more-sheet").hidden) { closeMore(); return; }
     if (ev.key !== "Escape" || $("card").hidden) return;
     if (!$("delete-confirm").hidden) hideDeleteConfirm();
     else closeCard();
   });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      openedFromHome = true;
-      if (btn.dataset.screen === "Ledger") openLedgerFor("");   // always start with no filters
-      else location.hash = SCREEN_HASH[btn.dataset.screen];
-    });
+    btn.addEventListener("click", () => goScreen(btn.dataset.screen));
   });
+  $("more-close").addEventListener("click", closeMore);
+  $("more-sheet").addEventListener("click", (ev) => { if (ev.target === $("more-sheet")) closeMore(); });
+  document.querySelector("[data-home]").addEventListener("click", (ev) => { ev.preventDefault(); goScreen("Home"); });
+  $("user-chip").addEventListener("click", () => goScreen("Settings"));
+  $("team-form").addEventListener("submit", addTeamMember);
+  $("activity-btn").addEventListener("click", () => goScreen("Activity"));
+  const revokeLabel = $("revoke-btn").textContent;
+  $("revoke-btn").addEventListener("click", () => confirmTwice($("revoke-btn"), revokeLabel, revokeAll));
 
   document.querySelectorAll(".back-btn").forEach((a) => a.addEventListener("click", goHome));
 
@@ -2423,7 +2602,7 @@ function init() {
   });
 
   window.addEventListener("hashchange", showView);
-  showView();
+  loadSession().finally(showView);      // know who is signed in before drawing the screen
 }
 
 init();

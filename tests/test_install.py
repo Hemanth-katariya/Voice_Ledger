@@ -38,7 +38,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("manifest+json", r.headers["content-type"])
         m = r.json()
-        self.assertEqual((m["start_url"], m["scope"], m["display"]), ("/", "/", "standalone"))
+        self.assertEqual((m["start_url"], m["scope"], m["display"]), ("/app", "/", "standalone"))   # the app, not the landing page
         self.assertTrue(m["name"] and m["short_name"] and m["theme_color"] and m["background_color"])
         sizes = {(i["sizes"], i["purpose"]) for i in m["icons"]}
         self.assertIn(("192x192", "any"), sizes)
@@ -54,7 +54,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(png_size((STATIC / "icons" / "apple-touch-icon.png").read_bytes()), (180, 180))
 
     def test_page_links_the_manifest_and_icon(self):
-        page = self.client.get("/").text
+        page = self.client.get("/app").text
         self.assertIn('rel="manifest" href="/manifest.webmanifest"', page)
         self.assertIn("apple-touch-icon", page)
 

@@ -33,7 +33,8 @@ class ApiTestBase(unittest.TestCase):
 
 class NoPinTest(ApiTestBase):
     def test_no_pin_means_open(self):
-        self.assertEqual(self.client.get("/api/session").json(), {"pin_required": False, "unlocked": True})
+        self.assertEqual(self.client.get("/api/session").json(),
+                         {"pin_required": False, "unlocked": True, "user": {"name": "Owner", "role": "owner"}})
         self.assertEqual(self.client.get("/api/today").status_code, 200)
         self.assertFalse(self.client.get("/api/status").json()["pin_required"])
 
@@ -42,7 +43,7 @@ class PinTest(ApiTestBase):
     pin = "4321"
 
     def test_locked_without_the_pin(self):
-        self.assertEqual(self.client.get("/api/session").json(), {"pin_required": True, "unlocked": False})
+        self.assertEqual(self.client.get("/api/session").json(), {"pin_required": True, "unlocked": False, "user": None})
         for method, url in (("GET", "/api/today"), ("GET", "/api/entries"), ("GET", "/api/status"),
                             ("GET", "/api/export.csv"), ("POST", "/api/parse"), ("POST", "/api/entries"),
                             ("DELETE", "/api/entries/1"), ("POST", "/api/transcribe")):
@@ -51,6 +52,7 @@ class PinTest(ApiTestBase):
             self.assertTrue(r.json()["pin"])
         # The page itself has no ledger data and still loads, to show the PIN screen.
         self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/app").status_code, 200)
         self.assertEqual(self.client.get("/manifest.webmanifest").status_code, 200)
 
     def test_wrong_pin(self):
@@ -65,7 +67,8 @@ class PinTest(ApiTestBase):
         cookie = r.headers["set-cookie"]
         self.assertIn("HttpOnly", cookie)
         self.assertIn("Secure", cookie)
-        self.assertIn("Max-Age=31536000", cookie)
+        self.assertIn("Max-Age=2592000", cookie)          # 30 days
+        self.assertIn("SameSite=strict", cookie)
         self.assertNotIn("4321", cookie)              # a signature, not the PIN
         self.assertEqual(self.client.get("/api/session").json()["unlocked"], True)
         self.assertEqual(self.client.get("/api/today").status_code, 200)

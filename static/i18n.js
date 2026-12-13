@@ -8,7 +8,7 @@
 (function () {
   "use strict";
   /*DICT*/
-  const DICT = {
+const DICT = {
  "Could not load today's data. Check that the server is running, then refresh.": {
   "hi": "Aaj ka data load nahi hua. Dekhiye server chal raha hai, phir refresh kijiye.",
   "te": "ఈరోజు డేటా లోడ్ కాలేదు. సర్వర్ నడుస్తోందో చూసి, మళ్ళీ రిఫ్రెష్ చేయండి."
@@ -564,9 +564,185 @@
  "🔒 Lock this phone": {
   "hi": "🔒 Is phone ko lock karein",
   "te": "🔒 ఈ ఫోన్‌ను లాక్ చేయండి"
+ },
+ "+ Add munshi login": {
+  "hi": "+ Munshi ka login banaiye",
+  "te": "+ మున్షీ లాగిన్ జోడించండి"
+ },
+ "About Voice Ledger": {
+  "hi": "Voice Ledger ke baare mein",
+  "te": "Voice Ledger గురించి"
+ },
+ "Account, team, voice, language": {
+  "hi": "Account, team, awaaz, bhasha",
+  "te": "ఖాతా, టీమ్, వాయిస్, భాష"
+ },
+ "Activity log": {
+  "hi": "Kisne kya kiya",
+  "te": "కార్యకలాపాల లాగ్"
+ },
+ "Back": {
+  "hi": "Wapas",
+  "te": "వెనక్కి"
+ },
+ "Give each munshi their own PIN. They can add entries and fix today's, but cannot change earlier days, download the ledger or change settings. Every entry shows who made it.": {
+  "hi": "Har munshi ko apna PIN dijiye. Woh entry daal sakte hain aur aaj ki theek kar sakte hain, par purane din badal nahi sakte, ledger download nahi kar sakte, settings nahi badal sakte. Har entry par likha hota hai kisne daali.",
+  "te": "ప్రతి మున్షీకి వారి స్వంత PIN ఇవ్వండి. వారు ఎంట్రీలు జోడించి ఈరోజువి సరిచేయగలరు, కానీ పాత రోజులు మార్చలేరు, లెడ్జర్ డౌన్‌లోడ్ చేయలేరు, సెట్టింగ్‌లు మార్చలేరు. ప్రతి ఎంట్రీలో ఎవరు చేశారో కనిపిస్తుంది."
+ },
+ "More": {
+  "hi": "Aur",
+  "te": "మరిన్ని"
+ },
+ "Munshi name": {
+  "hi": "Munshi ka naam",
+  "te": "మున్షీ పేరు"
+ },
+ "Munshi:": {
+  "hi": "Munshi ji:",
+  "te": "మున్షీ:"
+ },
+ "Munshi": {
+  "hi": "Munshi ji",
+  "te": "మున్షీ"
+ },
+ "Namaste 🙏": {
+  "hi": "Namaskar 🙏",
+  "te": "నమస్తే 🙏"
+ },
+ "Nothing yet.": {
+  "hi": "Abhi kuch nahi.",
+  "te": "ఇంకా ఏమీ లేదు."
+ },
+ "Owner": {
+  "hi": "Maalik",
+  "te": "యజమాని"
+ },
+ "Owner · full access": {
+  "hi": "Maalik · poora access",
+  "te": "యజమాని · పూర్తి అనుమతి"
+ },
+ "Munshi · site entries": {
+  "hi": "Munshi · site ki entries",
+  "te": "మున్షీ · సైట్ ఎంట్రీలు"
+ },
+ "Owner:": {
+  "hi": "Maalik:",
+  "te": "యజమాని:"
+ },
+ "PIN (4–8 digits)": {
+  "hi": "PIN (4–8 ank)",
+  "te": "PIN (4–8 అంకెలు)"
+ },
+ "See all →": {
+  "hi": "Sab dekhiye →",
+  "te": "అన్నీ చూడండి →"
+ },
+ "Sign in": {
+  "hi": "Sign in karein",
+  "te": "సైన్ ఇన్"
+ },
+ "Sign in to your site": {
+  "hi": "Apni site mein sign in karein",
+  "te": "మీ సైట్‌లోకి సైన్ ఇన్ చేయండి"
+ },
+ "Speak an entry": {
+  "hi": "Entry boliye",
+  "te": "ఎంట్రీ చెప్పండి"
+ },
+ "Today at": {
+  "hi": "Aaj",
+  "te": "ఈరోజు"
+ },
+ "Use this if a phone is lost or a munshi leaves. Everyone else must sign in again; this phone stays signed in.": {
+  "hi": "Phone kho jaye ya munshi chala jaye to yeh dabaiye. Baaki sab ko dobara sign in karna hoga; yeh phone sign in rahega.",
+  "te": "ఫోన్ పోయినా లేదా మున్షీ వెళ్ళిపోయినా దీన్ని వాడండి. మిగతా అందరూ మళ్ళీ సైన్ ఇన్ చేయాలి; ఈ ఫోన్ సైన్ ఇన్‌లోనే ఉంటుంది."
+ },
+ "Voice Ledger, today": {
+  "hi": "Voice Ledger, aaj",
+  "te": "Voice Ledger, ఈరోజు"
+ },
+ "What it does and how it keeps data safe": {
+  "hi": "Yeh kya karta hai aur data kaise surakshit rakhta hai",
+  "te": "ఇది ఏమి చేస్తుంది, డేటాను ఎలా సురక్షితంగా ఉంచుతుంది"
+ },
+ "Who did what, and when": {
+  "hi": "Kisne kya kiya, kab",
+  "te": "ఎవరు ఏమి చేశారు, ఎప్పుడు"
+ },
+ "Who signed in, added, changed or deleted what": {
+  "hi": "Kisne sign in kiya, kya joda, badla ya hataya",
+  "te": "ఎవరు సైన్ ఇన్ చేశారు, ఏమి జోడించారు, మార్చారు లేదా తొలగించారు"
+ },
+ "Your PIN": {
+  "hi": "Aapka PIN",
+  "te": "మీ PIN"
+ },
+ "Your account": {
+  "hi": "Aapka account",
+  "te": "మీ ఖాతా"
+ },
+ "use the PIN the owner gave you.": {
+  "hi": "maalik ka diya hua PIN daaliye.",
+  "te": "యజమాని ఇచ్చిన PIN వాడండి."
+ },
+ "use the site PIN.": {
+  "hi": "site ka PIN daaliye.",
+  "te": "సైట్ PIN వాడండి."
+ },
+ "← What is Voice Ledger?": {
+  "hi": "← Voice Ledger kya hai?",
+  "te": "← Voice Ledger అంటే ఏమిటి?"
+ },
+ "✓ 5 wrong tries locks a phone for 10 minutes": {
+  "hi": "✓ 5 galat PIN par phone 10 minute ruk jaata hai",
+  "te": "✓ 5 తప్పు ప్రయత్నాలకు ఫోన్ 10 నిమిషాలు ఆగుతుంది"
+ },
+ "✓ Every change kept with who made it": {
+  "hi": "✓ Har badlav, kisne kiya, sab rakha jaata hai",
+  "te": "✓ ప్రతి మార్పు, ఎవరు చేశారో సహా భద్రం"
+ },
+ "✓ PINs stored only as salted hashes": {
+  "hi": "✓ PIN kabhi seedha save nahi hota (salted hash)",
+  "te": "✓ PIN లు salted hash గా మాత్రమే నిల్వ"
+ },
+ "✓ Sessions signed, expire after 30 days": {
+  "hi": "✓ Login signed, 30 din mein khatam",
+  "te": "✓ సెషన్‌లు సంతకంతో, 30 రోజుల్లో ముగుస్తాయి"
+ },
+ "👥 Team logins": {
+  "hi": "👥 Team ke login",
+  "te": "👥 టీమ్ లాగిన్‌లు"
+ },
+ "📜 Activity log": {
+  "hi": "📜 Kisne kya kiya",
+  "te": "📜 కార్యకలాపాల లాగ్"
+ },
+ "📵 Sign out all other phones": {
+  "hi": "📵 Baaki sab phone se sign out",
+  "te": "📵 మిగతా అన్ని ఫోన్ల నుండి సైన్ అవుట్"
+ },
+ "🔒 Sign out of this phone": {
+  "hi": "🔒 Is phone se sign out",
+  "te": "🔒 ఈ ఫోన్ నుండి సైన్ అవుట్"
+ },
+ "🔒 Your PIN is checked on the server and never stored on this phone. After 5 wrong tries the phone waits 10 minutes.": {
+  "hi": "🔒 Aapka PIN server par jaancha jaata hai, is phone par kabhi save nahi hota. 5 galat koshish ke baad phone 10 minute rukta hai.",
+  "te": "🔒 మీ PIN సర్వర్‌లో తనిఖీ అవుతుంది, ఈ ఫోన్‌లో ఎప్పుడూ నిల్వ కాదు. 5 తప్పు ప్రయత్నాల తర్వాత ఫోన్ 10 నిమిషాలు ఆగుతుంది."
+ },
+ "🛡 Security": {
+  "hi": "🛡 Suraksha",
+  "te": "🛡 భద్రత"
+ },
+ "Tap again to confirm": {
+  "hi": "Pakka karne ke liye phir dabaiye",
+  "te": "నిర్ధారించడానికి మళ్ళీ నొక్కండి"
+ },
+ "Remove": {
+  "hi": "Hataiye",
+  "te": "తొలగించండి"
  }
 };
-  /*END*/
+/*END*/
 
   const LANGS = ["en", "hi", "te"];
   const saved = (function () { try { return localStorage.getItem("uiLang"); } catch (e) { return null; } })();

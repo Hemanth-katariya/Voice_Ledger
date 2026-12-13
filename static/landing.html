@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f2a30">
+  <title>Voice Ledger by BuildLedger · Speak the site's hisaab</title>
+  <meta name="description" content="A voice ledger for construction sites in India. The munshi speaks a payment in Hindi, Telugu or English; Voice Ledger writes the entry, reads it back and saves it after a yes.">
+  <meta property="og:title" content="Voice Ledger by BuildLedger">
+  <meta property="og:description" content="Speak the site's hisaab. The ledger writes itself. Hindi, Telugu, English and mixed.">
+  <meta property="og:type" content="website">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/landing.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/" aria-label="Voice Ledger by BuildLedger, home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        </span>
+        <span class="brand-text"><strong>Voice Ledger</strong><small>by BuildLedger</small></span>
+      </a>
+      <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav-links">
+        <span class="visually-hidden">Menu</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+      </button>
+      <nav id="nav-links" class="nav-links" aria-label="Page sections">
+        <a href="#how">How it works</a>
+        <a href="#try">Try it</a>
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#faq">FAQ</a>
+        <a class="btn btn-primary btn-sm open-app" href="/app">Open the app</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span> For construction sites in India</p>
+          <h1>Speak the site's hisaab.<br><span class="accent">The ledger writes itself.</span></h1>
+          <p class="lead">Your munshi says <q lang="hi">Ramesh ko 500 advance diya</q>. Voice Ledger turns it into a ledger entry,
+            reads it back, and saves it only after a <em>yes</em>. Hindi, Telugu, English or a mix of all three.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg open-app" href="/app">Open the app <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost btn-lg" href="#try">Try a sentence</a>
+          </div>
+          <ul class="hero-points">
+            <li><span aria-hidden="true">✓</span> No typing, no forms</li>
+            <li><span aria-hidden="true">✓</span> Asks when unsure, never guesses</li>
+            <li><span aria-hidden="true">✓</span> Owner and munshi logins</li>
+          </ul>
+        </div>
+
+        <!-- Animated phone: a sentence becomes an entry -->
+        <div class="phone-stage" aria-hidden="true">
+          <div class="phone">
+            <div class="phone-notch"></div>
+            <div class="phone-screen">
+              <div class="ph-top">
+                <span class="ph-site">Green Valley Site</span>
+                <span class="ph-date">Today</span>
+              </div>
+              <div class="ph-tiles">
+                <div class="ph-tile"><small>Spent today</small><b id="demo-spent">₹4,320</b></div>
+                <div class="ph-tile"><small>Cash in hand</small><b id="demo-cash">₹15,680</b></div>
+              </div>
+              <div class="ph-bubble" id="demo-bubble">
+                <span class="ph-mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span>
+                <span id="demo-said"></span><span class="caret"></span>
+              </div>
+              <div class="ph-card" id="demo-card">
+                <div class="ph-card-head"><span id="demo-icon">🤝</span> <b id="demo-type">Advance</b></div>
+                <dl class="ph-fields" id="demo-fields"></dl>
+                <div class="ph-readback" id="demo-readback">🔊 “Ramesh ko 500 rupaye advance. Save karoon?”</div>
+                <div class="ph-save" id="demo-save">Haan → Saved ✓</div>
+              </div>
+            </div>
+          </div>
+          <div class="float-chip chip-a">🎙 हिंदी · తెలుగు · English</div>
+          <div class="float-chip chip-b">🔒 PIN + roles</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Problem -->
+    <section class="section problem" aria-labelledby="problem-title">
+      <div class="wrap">
+        <p class="kicker">The problem</p>
+        <h2 id="problem-title">Every site loses money between the work and the notebook.</h2>
+        <p class="sub">We spoke to <b>7 contractors</b> and <b>8 site managers</b>. All of them keep accounts in a notebook or on WhatsApp,
+          and all of them find entries missing by the time they reach home.</p>
+        <div class="cards cards-3">
+          <article class="card">
+            <div class="icon-circle">📒</div>
+            <h3>The notebook is not there</h3>
+            <p>Payments happen at the gate, the shop and the truck. The book is in the bag, or at home.</p>
+          </article>
+          <article class="card">
+            <div class="icon-circle">🔊</div>
+            <h3>Too loud to write, too busy to type</h3>
+            <p>A mixer running, hands full of cement. A ₹500 advance is "noted later" and then forgotten.</p>
+          </article>
+          <article class="card">
+            <div class="icon-circle">💬</div>
+            <h3>WhatsApp messages get lost</h3>
+            <p>Payments buried under photos and forwards. Nobody can total them at the end of the week.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section how" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <p class="kicker">How it works</p>
+        <h2 id="how-title">Three seconds from saying it to having it in the books.</h2>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-n">1</span>
+            <h3>Speak</h3>
+            <p>Tap the mic and say it the way you would tell the owner: <q lang="hi">Balaji se 3 bag cement 1200 mein udhaar</q>.</p>
+          </li>
+          <li class="step">
+            <span class="step-n">2</span>
+            <h3>Check</h3>
+            <p>A card shows what was understood and reads it back aloud. Missing something? It asks: <q lang="hi">Kitne rupaye?</q></p>
+          </li>
+          <li class="step">
+            <span class="step-n">3</span>
+            <h3>Saved, totalled, shared</h3>
+            <p>Say <q lang="hi">haan</q>. Cash in hand, advances, shop udhaar and attendance update. Share the day on WhatsApp in one tap.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Try it -->
+    <section class="section try" id="try" aria-labelledby="try-title">
+      <div class="wrap try-grid">
+        <div>
+          <p class="kicker kicker-light">Try it now</p>
+          <h2 id="try-title">Say a sentence. See the entry.</h2>
+          <p class="sub sub-light">This is the real understanding engine, working on a sample site. Nothing you type here is saved.</p>
+          <form id="try-form" class="try-form" autocomplete="off">
+            <label for="try-input" class="visually-hidden">A sentence to try</label>
+            <input id="try-input" type="text" maxlength="200" enterkeyhint="go"
+                   placeholder="Ramesh ko 500 advance diya" required>
+            <button type="button" id="try-mic" class="try-mic" aria-label="Speak a sentence" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+            <button type="submit" class="btn btn-primary">Understand</button>
+          </form>
+          <p class="try-label">Or tap an example:</p>
+          <div class="examples" id="try-examples">
+            <button type="button" class="ex">Ramesh ko 500 advance diya</button>
+            <button type="button" class="ex">Balaji se 3 bag cement pandrah sau mein udhaar</button>
+            <button type="button" class="ex">aaj 5 mason aur 8 helper aaye</button>
+            <button type="button" class="ex">रमेश को ढाई हज़ार UPI से</button>
+            <button type="button" class="ex">tractor ka bhada 800</button>
+            <button type="button" class="ex">Suresh ko advance diya</button>
+            <button type="button" class="ex">aaj kitna kharcha hua</button>
+            <button type="button" class="ex">రమేష్ కు 500 అడ్వాన్స్ ఇచ్చాను</button>
+          </div>
+        </div>
+        <div class="try-result" id="try-result" aria-live="polite">
+          <div class="try-empty">
+            <span class="try-empty-icon" aria-hidden="true">🎙</span>
+            <p>Your entry appears here, just like on the confirm card in the app.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <p class="kicker">Features</p>
+        <h2 id="features-title">Everything a site's money and people need. By voice.</h2>
+        <div class="cards cards-3 features">
+          <article class="card feature"><div class="icon-circle">🗣</div><h3>Speaks like the site speaks</h3>
+            <p>Hindi, Telugu, English and the mix in between. <q lang="hi">Pandrah sau</q>, <q lang="hi">dhai hazaar</q>, Devanagari and Telugu script.</p></article>
+          <article class="card feature"><div class="icon-circle">🤝</div><h3>Advances, wages, udhaar</h3>
+            <p>Who got how much, what each shop is owed, and what is still to pay each worker after their days.</p></article>
+          <article class="card feature"><div class="icon-circle">👷</div><h3>Attendance in one line</h3>
+            <p><q lang="hi">Aaj 5 mason aur 8 helper aaye</q>. Daily and weekly counts, by trade or by name.</p></article>
+          <article class="card feature"><div class="icon-circle">❓</div><h3>Ask, and hear the answer</h3>
+            <p><q lang="hi">Aaj kitna kharcha hua?</q> <q lang="hi">Balaji ka kitna baaki hai?</q> Answers read aloud in your language.</p></article>
+          <article class="card feature"><div class="icon-circle">🛡</div><h3>Asks instead of guessing</h3>
+            <p>Missing amount, two possible numbers, a name it does not know: it asks. "500 dena hai" is not saved as paid.</p></article>
+          <article class="card feature"><div class="icon-circle">✏️</div><h3>Fix it by voice</h3>
+            <p><q lang="hi">Nahi, 600 tha</q> changes the amount. <q lang="hi">Last entry delete karo</q> removes it. Every old version is kept.</p></article>
+          <article class="card feature"><div class="icon-circle">💰</div><h3>Cash in hand, always right</h3>
+            <p>Cash received minus cash paid, live. UPI and udhaar kept apart. Warns before you pay more than you have.</p></article>
+          <article class="card feature"><div class="icon-circle">📲</div><h3>WhatsApp day summary</h3>
+            <p>One tap sends the owner the day: spending by type, attendance, cash left, who is owed.</p></article>
+          <article class="card feature"><div class="icon-circle">📶</div><h3>Bad network? Keeps going</h3>
+            <p>Entries saved without internet wait on the phone and are sent when the signal is back.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Who it's for -->
+    <section class="section roles-sec" aria-labelledby="roles-title">
+      <div class="wrap">
+        <p class="kicker">Who it is for</p>
+        <h2 id="roles-title">One ledger. Two people who need to trust it.</h2>
+        <div class="roles">
+          <article class="role role-owner">
+            <p class="role-tag">Contractor / owner</p>
+            <h3>See every rupee without calling the site</h3>
+            <ul>
+              <li>Daily summary on WhatsApp</li>
+              <li>Advances and dues per worker, udhaar per shop</li>
+              <li>Download the ledger for Excel</li>
+              <li>Add munshi logins, read who did what</li>
+            </ul>
+          </article>
+          <article class="role role-munshi">
+            <p class="role-tag">Munshi / site supervisor</p>
+            <h3>Record it the moment it happens</h3>
+            <ul>
+              <li>Speak in your own language, hands-free</li>
+              <li>Hear it read back before it is saved</li>
+              <li>Fix today's mistakes by voice</li>
+              <li>No more rewriting the book at night</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security -->
+    <section class="section security" id="security" aria-labelledby="security-title">
+      <div class="wrap">
+        <p class="kicker kicker-light">Security</p>
+        <h2 id="security-title">Built like a cash book with a lock, not a WhatsApp group.</h2>
+        <p class="sub sub-light">Site money is sensitive. Every layer below is switched on in the app today.</p>
+        <div class="sec-grid">
+          <article class="sec"><span class="sec-ico">🔑</span><h3>Owner and munshi logins</h3>
+            <p>Each person has their own PIN. A munshi adds entries and fixes today's; only the owner changes past days, exports or manages people.</p></article>
+          <article class="sec"><span class="sec-ico">🧂</span><h3>PINs are never stored</h3>
+            <p>Munshi PINs are kept only as salted scrypt hashes. Easy PINs like 1234 are refused.</p></article>
+          <article class="sec"><span class="sec-ico">🚫</span><h3>Guessing is blocked</h3>
+            <p>Five wrong PINs locks that phone out for ten minutes, with a site-wide cap on top. Every wrong try is logged.</p></article>
+          <article class="sec"><span class="sec-ico">📜</span><h3>Nothing disappears</h3>
+            <p>Every edit and delete keeps the old version. An activity log shows who signed in, added, changed or deleted what, and when.</p></article>
+          <article class="sec"><span class="sec-ico">📵</span><h3>Lost phone? One tap.</h3>
+            <p>Sessions are signed and expire in 30 days. The owner can remove a munshi or sign out every phone at once.</p></article>
+          <article class="sec"><span class="sec-ico">🌐</span><h3>Hardened in the browser</h3>
+            <p>HTTPS only (HSTS), a strict Content Security Policy, no framing, cross-site requests refused, microphone allowed for this site only.</p></article>
+          <article class="sec"><span class="sec-ico">💾</span><h3>Daily backups</h3>
+            <p>A copy of the ledger is made every day before the first change, and kept for two weeks.</p></article>
+          <article class="sec"><span class="sec-ico">🇮🇳</span><h3>Your data, your server</h3>
+            <p>The ledger lives on the site's own server. A sentence goes to an AI (Sarvam, India) only when the built-in rules are unsure. No ads, no selling data.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Proof -->
+    <section class="section proof" aria-label="Built and tested">
+      <div class="wrap stats">
+        <div class="stat"><b>397 / 397</b><span>real site sentences understood in testing</span></div>
+        <div class="stat"><b>382</b><span>automated tests on every change</span></div>
+        <div class="stat"><b>3 + mix</b><span>languages: Hindi, Telugu, English</span></div>
+        <div class="stat"><b>0</b><span>keys needed to start: runs on built-in rules</span></div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <p class="kicker">Questions</p>
+        <h2 id="faq-title">Before you try it on your site</h2>
+        <details class="faq"><summary>What if it hears something wrong?</summary>
+          <p>Nothing is saved until you see the card and say yes. Say <q lang="hi">nahi, 600 tha</q> to fix the amount, or tap any box to edit it. If it is unsure about a number or a name, it asks you first.</p></details>
+        <details class="faq"><summary>Which phones does it work on?</summary>
+          <p>Any phone with Chrome. Add it to the home screen and it opens like an app. Typing works in every browser.</p></details>
+        <details class="faq"><summary>Does it work without internet?</summary>
+          <p>Entries you save with no signal stay on the phone and are sent automatically when the network is back.</p></details>
+        <details class="faq"><summary>Who can see the ledger?</summary>
+          <p>Only people with a PIN for your site. The owner sees everything and the activity log; a munshi sees the ledger but cannot change past days or download it.</p></details>
+        <details class="faq"><summary>Can it do Telugu, or Hindi in Devanagari?</summary>
+          <p>Yes. Hindi in Roman or Devanagari, Telugu script, English, and mixed sentences like <q>Ramesh ko 500 advance UPI se</q>.</p></details>
+        <details class="faq"><summary>How is this related to BuildLedger?</summary>
+          <p>Voice Ledger is the voice front door of BuildLedger, our construction expense platform: the munshi speaks, the books stay right.</p></details>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="cta-band" aria-labelledby="cta-title">
+      <div class="wrap cta-inner">
+        <div>
+          <h2 id="cta-title">Stop rewriting the book at night.</h2>
+          <p>Open the app, sign in with your site PIN, and say your first entry.</p>
+        </div>
+        <a class="btn btn-primary btn-lg open-app" href="/app">Open the app <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <div class="brand brand-foot">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></span>
+        <span class="brand-text"><strong>Voice Ledger</strong><small>by BuildLedger</small></span>
+      </div>
+      <p>Made for the people who keep India's construction sites running.</p>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/app">Open the app</a>
+        <a href="#security">Security</a>
+        <a href="/.well-known/security.txt">Report a security issue</a>
+        <a href="https://github.com/Hemanth-katariya/Voice_Ledger" rel="noopener">Source code</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="/static/landing.js"></script>
+</body>
+</html>

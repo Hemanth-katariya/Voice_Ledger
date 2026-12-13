@@ -2,7 +2,7 @@
   "name": "Voice Ledger",
   "short_name": "Voice Ledger",
   "description": "Speak a payment in Hindi, Telugu or English. The site ledger writes itself.",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

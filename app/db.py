@@ -110,7 +110,45 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Munshi logins made by the owner. The owner signs in with APP_PIN, which is not stored here.
+-- pin_hash is a salted scrypt hash: the PIN itself is never kept.
+-- session_ver goes up when a munshi is removed, which signs out their phones.
+CREATE TABLE IF NOT EXISTS users (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    role        TEXT NOT NULL DEFAULT 'munshi' CHECK (role IN ('munshi')),
+    pin_hash    TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    last_login  TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    session_ver INTEGER NOT NULL DEFAULT 1
+);
+
+-- Who did what and when: sign-ins (and wrong PINs), saves, edits, deletes, setting changes.
+-- Rows are only ever added. The owner reads it in the app.
+CREATE TABLE IF NOT EXISTS activity (
+    id        INTEGER PRIMARY KEY,
+    at        TEXT NOT NULL,
+    user_name TEXT,
+    role      TEXT,
+    action    TEXT NOT NULL,
+    detail    TEXT,
+    ip        TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at);
 """
+
+
+def log_activity(conn: sqlite3.Connection, user: dict | None, action: str, detail: str = "",
+                 ip: str | None = None) -> None:
+    """Add one line to the activity log. Never changes or removes earlier lines."""
+    conn.execute(
+        "INSERT INTO activity (at, user_name, role, action, detail, ip) VALUES (?, ?, ?, ?, ?, ?)",
+        (now_ist().isoformat(timespec="seconds"), (user or {}).get("name"), (user or {}).get("role"),
+         action, (detail or "")[:300], ip),
+    )
 
 
 def get_setting(conn: sqlite3.Connection, key: str) -> str | None:
@@ -198,6 +236,8 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         _migrate_entry_types(conn)
         _add_column(conn, "workers", "daily_rate", "INTEGER")
+        _add_column(conn, "entries", "created_by", "TEXT")      # who said it: owner or a munshi
+        _add_column(conn, "attendance", "created_by", "TEXT")
         if _is_empty(conn):
             _seed(conn)
 

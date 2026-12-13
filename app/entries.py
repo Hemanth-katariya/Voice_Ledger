@@ -26,7 +26,7 @@ ENTRY_SELECT = """
     SELECT e.id, e.site, e.date, e.created_at, e.type, e.amount,
            e.person_id, w.name AS person, e.vendor_id, v.name AS vendor,
            e.item, e.quantity, e.unit, e.category, e.payment, e.note,
-           e.spoken_text, e.language
+           e.spoken_text, e.language, e.created_by
     FROM entries e
     LEFT JOIN workers w ON w.id = e.person_id
     LEFT JOIN vendors v ON v.id = e.vendor_id
@@ -276,8 +276,8 @@ def reduce_attendance(conn: sqlite3.Connection, entry: dict, day: str) -> dict:
     return {"type": "attendance", "date": day, "reduced": True, "attendance": after}
 
 
-def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -> dict:
-    """Insert a cleaned entry. Returns the saved row (or attendance rows)."""
+def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None, by: str | None = None) -> dict:
+    """Insert a cleaned entry. Returns the saved row (or attendance rows). by = who said it."""
     now = db.now_ist()
     day = date or now.date().isoformat()
     site = db.site_name(conn)
@@ -288,8 +288,8 @@ def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -
         saved = []
         for row in entry["attendance"]:
             row_id = conn.execute(
-                "INSERT INTO attendance (site, date, trade, count, spoken_text) VALUES (?, ?, ?, ?, ?)",
-                (site, day, row["trade"], row["count"], entry["spoken_text"]),
+                "INSERT INTO attendance (site, date, trade, count, spoken_text, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+                (site, day, row["trade"], row["count"], entry["spoken_text"], by),
             ).lastrowid
             saved.append({"id": row_id, "date": day, "trade": row["trade"], "count": row["count"]})
         return {"type": "attendance", "date": day, "attendance": saved}
@@ -299,13 +299,13 @@ def save_entry(conn: sqlite3.Connection, entry: dict, date: str | None = None) -
     entry_id = conn.execute(
         """
         INSERT INTO entries (site, date, created_at, type, amount, person_id, vendor_id,
-                             item, quantity, unit, category, payment, note, spoken_text, language)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             item, quantity, unit, category, payment, note, spoken_text, language, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (site, day, now.isoformat(timespec="seconds"), entry["type"], entry["amount"],
          person_id, vendor_id, entry["item"], entry["quantity"], entry["unit"],
          entry["category"], entry["payment"], entry["note"], entry["spoken_text"],
-         entry["language"]),
+         entry["language"], by),
     ).lastrowid
     return fetch_entry(conn, entry_id)
 
@@ -430,7 +430,7 @@ def list_entries(conn: sqlite3.Connection, *, date=None, date_from=None, date_to
             like = _like(q)
             where.append("(LOWER(trade) LIKE ? ESCAPE '!' OR LOWER(spoken_text) LIKE ? ESCAPE '!')")
             args.extend([like, like])
-        sql = "SELECT id, site, date, trade, count, spoken_text FROM attendance"
+        sql = "SELECT id, site, date, trade, count, spoken_text, created_by FROM attendance"
         sql += (" WHERE " + " AND ".join(where) if where else "")
         sql += " ORDER BY date DESC, id DESC LIMIT ?"
         rows += [
@@ -463,7 +463,7 @@ def clean_attendance_row(data: dict) -> dict:
 
 def fetch_attendance(conn: sqlite3.Connection, row_id: int) -> dict | None:
     row = conn.execute(
-        "SELECT id, site, date, trade, count, spoken_text FROM attendance WHERE id = ?", (row_id,)
+        "SELECT id, site, date, trade, count, spoken_text, created_by FROM attendance WHERE id = ?", (row_id,)
     ).fetchone()
     return {"kind": "attendance", "type": "attendance", "created_at": None, **dict(row)} if row else None
 
